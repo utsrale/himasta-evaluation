@@ -497,7 +497,7 @@ export default function AdminPortal() {
                   <input
                     type={showPasscode ? 'text' : 'password'}
                     placeholder={showPasscode ? 'Masukkan passcode...' : '••••••••'}
-                    className="w-full pl-10 pr-10 py-3 bg-[#faf8f5] border border-[#e5dfd3] rounded-xl focus:border-[#d4af37] focus:outline-none transition text-sm text-center tracking-widest text-[#2a241e] placeholder-[#a09689]/40"
+                    className="w-full pl-10 pr-10 py-3 bg-[#faf8f5] border border-[#e5dfd3] rounded-xl focus:border-[#d4af37] focus:outline-none transition text-sm text-center tracking-widest text-[#2a241e] placeholder-[#a09689]/40 [&::-ms-reveal]:hidden [&::-ms-clear]:hidden"
                     value={passcode}
                     onChange={(e) => setPasscode(e.target.value)}
                     disabled={authLoading}
