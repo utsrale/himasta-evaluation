@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Search, ChevronRight, CheckCircle2, UserCheck, Star, Award, LogIn, RefreshCw } from 'lucide-react';
+import { Search, ChevronRight, CheckCircle2, UserCheck, Star, Award, LogIn, RefreshCw, Layers, ArrowLeft } from 'lucide-react';
 
 interface Staff {
   id: string;
@@ -10,9 +10,6 @@ interface Staff {
   department: string;
   role: string;
 }
-
-
-
 
 interface Period {
   id: string;
@@ -27,13 +24,21 @@ interface Progress {
   isFinished: boolean;
 }
 
+interface EligiblePeriodItem {
+  period: Period;
+  done: number;
+  total: number;
+  isFinished: boolean;
+}
+
 export default function EvaluationForm() {
-  // Step state: 'select_evaluator' | 'select_target' | 'rating' | 'success'
-  const [step, setStep] = useState<'select_evaluator' | 'select_target' | 'rating' | 'success'>('select_evaluator');
+  // Step state: 'select_evaluator' | 'select_period' | 'select_target' | 'rating' | 'success'
+  const [step, setStep] = useState<'select_evaluator' | 'select_period' | 'select_target' | 'rating' | 'success'>('select_evaluator');
 
   // Data lists
   const [availableTargets, setAvailableTargets] = useState<Staff[]>([]);
   const [activePeriod, setActivePeriod] = useState<Period | null>(null);
+  const [eligiblePeriods, setEligiblePeriods] = useState<EligiblePeriodItem[]>([]);
   const [progress, setProgress] = useState<Progress | null>(null);
 
   // Selections
@@ -108,21 +113,30 @@ export default function EvaluationForm() {
       const data = await res.json();
       if (res.ok) {
         setEvaluator(data.evaluator);
-        setAvailableTargets(data.staff);
-        setProgress(data.progress || null);
-        
-        // Auto-select first target if available
-        if (data.staff && data.staff.length > 0) {
-          setTarget(data.staff[0]);
-          setSkippedTargetIds([]);
-          setShowEndSummaryModal(false);
-          setStep('rating');
+        if (data.eligiblePeriods) {
+          setEligiblePeriods(data.eligiblePeriods);
+        }
+
+        if (data.needsPeriodSelection) {
+          setStep('select_period');
         } else {
-          // If no targets available, show target selection screen (it will show completed state)
-          setTarget(null);
-          setSkippedTargetIds([]);
-          setShowEndSummaryModal(false);
-          setStep('select_target');
+          setActivePeriod(data.activePeriod);
+          setAvailableTargets(data.staff || []);
+          setProgress(data.progress || null);
+          
+          // Auto-select first target if available
+          if (data.staff && data.staff.length > 0) {
+            setTarget(data.staff[0]);
+            setSkippedTargetIds([]);
+            setShowEndSummaryModal(false);
+            setStep('rating');
+          } else {
+            // If no targets available, show target selection screen (it will show completed state)
+            setTarget(null);
+            setSkippedTargetIds([]);
+            setShowEndSummaryModal(false);
+            setStep('select_target');
+          }
         }
       } else {
         setErrorMsg(data.error || 'Email SSO tidak ditemukan.');
@@ -132,6 +146,55 @@ export default function EvaluationForm() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSelectPeriod = async (periodId: string) => {
+    if (!evaluator) return;
+    setErrorMsg('');
+    setLoading(true);
+    try {
+      const res = await fetch(
+        `/api/staff?evaluatorId=${evaluator.id}&periodId=${periodId}`
+      );
+      const data = await res.json();
+      if (res.ok) {
+        setActivePeriod(data.activePeriod);
+        setAvailableTargets(data.staff || []);
+        setProgress(data.progress || null);
+        if (data.eligiblePeriods) {
+          setEligiblePeriods(data.eligiblePeriods);
+        }
+
+        if (data.staff && data.staff.length > 0) {
+          setTarget(data.staff[0]);
+          setSkippedTargetIds([]);
+          setShowEndSummaryModal(false);
+          setStep('rating');
+        } else {
+          setTarget(null);
+          setSkippedTargetIds([]);
+          setShowEndSummaryModal(false);
+          setStep('select_target');
+        }
+      } else {
+        setErrorMsg(data.error || 'Gagal memuat sesi penilaian.');
+      }
+    } catch (err) {
+      setErrorMsg('Gagal menghubungkan ke server.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLogout = () => {
+    setEvaluator(null);
+    setTarget(null);
+    setActivePeriod(null);
+    setAvailableTargets([]);
+    setProgress(null);
+    setEligiblePeriods([]);
+    setEmailInput('');
+    setStep('select_evaluator');
   };
 
   // When target is selected, proceed to rating
@@ -204,6 +267,7 @@ export default function EvaluationForm() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          periodId: activePeriod.id,
           evaluatorId: evaluator.id,
           targetId: target.id,
           ...(isPleno ? {
@@ -247,7 +311,7 @@ export default function EvaluationForm() {
         const updatedSkipped = skippedTargetIds.filter((id) => id !== target.id);
         setSkippedTargetIds(updatedSkipped);
 
-        // Update progress count
+        // Update progress count for active period
         if (progress) {
           setProgress({
             done: progress.done + 1,
@@ -255,6 +319,21 @@ export default function EvaluationForm() {
             isFinished: progress.done + 1 >= progress.total,
           });
         }
+
+        // Update summary in eligiblePeriods
+        setEligiblePeriods((prev) =>
+          prev.map((item) => {
+            if (item.period.id === activePeriod.id) {
+              const newDone = item.done + 1;
+              return {
+                ...item,
+                done: newDone,
+                isFinished: newDone >= item.total && item.total > 0,
+              };
+            }
+            return item;
+          })
+        );
 
         // If there are no remaining targets, go to success screen
         if (remainingTargets.length === 0) {
@@ -343,7 +422,24 @@ export default function EvaluationForm() {
           </div>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 md:gap-3">
+          {evaluator && eligiblePeriods.length > 1 && step !== 'select_evaluator' && step !== 'select_period' && (
+            <button
+              onClick={() => {
+                setTarget(null);
+                setStep('select_period');
+              }}
+              className={isMagista
+                ? "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FFFDF9] text-[#292524] hover:bg-[#FEF3C7] border-2 border-[#292524] shadow-[1px_1px_0px_#292524] transition"
+                : "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#d4af37]/15 hover:bg-[#d4af37]/25 text-[#b38f24] border border-[#d4af37]/30 transition"
+              }
+              title="Pilih atau lihat sesi penilaian lainnya"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Ganti Sesi ({eligiblePeriods.length})</span>
+            </button>
+          )}
+
           {activePeriod && (
             isMagista ? (
               <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold bg-[#FEF3C7] text-[#92400E] border-2 border-[#292524] shadow-[2px_2px_0px_#292524]">
@@ -400,7 +496,7 @@ export default function EvaluationForm() {
           )}
 
           {/* Stepper info */}
-          {step !== 'success' && (
+          {step !== 'success' && step !== 'select_period' && (
             <div className="flex items-center gap-2 mb-6">
               <span className={`text-[10px] font-bold tracking-wider uppercase px-2.5 py-1 rounded-md border ${
                 isMagista
@@ -472,6 +568,124 @@ export default function EvaluationForm() {
             </form>
           )}
 
+          {/* STEP: Select Evaluation Period (when multiple active periods are eligible) */}
+          {step === 'select_period' && evaluator && (
+            <div className="space-y-6">
+              <div className="text-center space-y-2">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-semibold bg-[#d4af37]/10 text-[#b38f24] border border-[#d4af37]/20">
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>Halo, <strong>{evaluator.name}</strong> ({evaluator.jabatan})</span>
+                </div>
+                <h2 className="text-xl md:text-2xl font-bold tracking-tight bg-gradient-to-b from-[#2a241e] to-[#b38f24] bg-clip-text text-transparent">
+                  Pilih Sesi Penilaian
+                </h2>
+                <p className="text-xs md:text-sm text-[#6e6358] max-w-md mx-auto">
+                  Terdapat {eligiblePeriods.length} sesi penilaian yang sedang aktif bersamaan. Silakan pilih penilaian yang ingin Anda kerjakan:
+                </p>
+              </div>
+
+              <div className="space-y-3.5">
+                {eligiblePeriods.map((item) => {
+                  const isPeriodMagista = item.period.type.startsWith('magista_');
+                  const isPeriodPleno = item.period.type === 'pleno';
+
+                  return (
+                    <div
+                      key={item.period.id}
+                      onClick={() => handleSelectPeriod(item.period.id)}
+                      className={`cursor-pointer group p-4 md:p-5 rounded-2xl border transition-all duration-200 hover:shadow-md ${
+                        isPeriodMagista
+                          ? 'bg-[#FFFDF9] border-2 border-[#292524] hover:border-[#EA580C] hover:bg-[#FEF3C7]/40 shadow-[3px_3px_0px_#292524]'
+                          : 'bg-[#faf8f5] border border-[#e5dfd3] hover:border-[#d4af37] hover:bg-white'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-2 flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md ${
+                              isPeriodMagista
+                                ? 'bg-[#FEF3C7] text-[#92400E] border border-[#292524]'
+                                : isPeriodPleno
+                                ? 'bg-purple-100 text-purple-700 border border-purple-200'
+                                : 'bg-[#d4af37]/15 text-[#b38f24] border border-[#d4af37]/30'
+                            }`}>
+                              {isPeriodMagista ? '🌻 MAGISTA Intern' : isPeriodPleno ? '🏛️ Pleno Organisasi' : '📋 Evaluasi Rutin Staf'}
+                            </span>
+                            {item.isFinished ? (
+                              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md flex items-center gap-1 border border-emerald-300">
+                                <CheckCircle2 className="w-3 h-3" /> Selesai ({item.done}/{item.total})
+                              </span>
+                            ) : item.done > 0 ? (
+                              <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-md border border-amber-300">
+                                Sedang Berjalan ({item.done}/{item.total})
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-medium text-stone-600 bg-stone-200 px-2 py-0.5 rounded-md">
+                                Belum Dimulai (0/{item.total})
+                              </span>
+                            )}
+                          </div>
+
+                          <div>
+                            <h3 className="font-bold text-base text-[#2a241e] group-hover:text-[#b38f24] transition">
+                              {item.period.name}
+                            </h3>
+                            <p className="text-xs text-[#6e6358] mt-0.5">
+                              {isPeriodMagista
+                                ? `Penilaian peserta magang departemen ${evaluator.department}`
+                                : isPeriodPleno
+                                ? `Penilaian kinerja rapat pleno departemen ${evaluator.department}`
+                                : evaluator.role === 'director_vice'
+                                ? 'Penilaian staf seluruh departemen (BPH)'
+                                : `Penilaian staf departemen ${evaluator.department}`}
+                            </p>
+                          </div>
+
+                          {/* Mini progress bar */}
+                          {item.total > 0 && (
+                            <div className="h-1.5 w-full rounded-full bg-[#e5dfd3] overflow-hidden max-w-md">
+                              <div
+                                className={`h-full rounded-full transition-all duration-300 ${
+                                  item.isFinished
+                                    ? 'bg-emerald-500'
+                                    : isPeriodMagista
+                                    ? 'bg-[#EA580C]'
+                                    : 'bg-gradient-to-r from-[#d4af37] to-[#b38f24]'
+                                }`}
+                                style={{ width: `${Math.min(100, (item.done / item.total) * 100)}%` }}
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center self-center shrink-0">
+                          <span className={`p-2.5 rounded-xl transition ${
+                            isPeriodMagista
+                              ? 'bg-[#EA580C] text-white group-hover:translate-x-1 shadow-[1px_1px_0px_#292524]'
+                              : 'bg-[#d4af37]/20 text-[#b38f24] group-hover:bg-[#d4af37] group-hover:text-[#1f1b18] group-hover:translate-x-1'
+                          }`}>
+                            <ChevronRight className="w-4 h-4" />
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="pt-3 flex items-center justify-between border-t border-[#e5dfd3]/60 text-xs">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="text-[#6e6358] hover:text-[#2a241e] underline underline-offset-4 flex items-center gap-1 font-medium transition"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Ganti akun email SSO
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* STEP 2: Select Target Staf */}
           {step === 'select_target' && evaluator && (
             <div className="space-y-6">
@@ -485,12 +699,26 @@ export default function EvaluationForm() {
                     }
                   </p>
                 </div>
-                <button
-                  onClick={() => setStep('select_evaluator')}
-                  className="text-xs text-[#b38f24] hover:text-[#d4af37] flex items-center gap-1 font-semibold transition"
-                >
-                  Ganti Penilai
-                </button>
+                <div className="flex items-center gap-2">
+                  {eligiblePeriods.length > 1 && (
+                    <button
+                      onClick={() => {
+                        setTarget(null);
+                        setStep('select_period');
+                      }}
+                      className="text-xs text-[#b38f24] hover:text-[#d4af37] flex items-center gap-1 font-semibold transition bg-[#d4af37]/10 px-2.5 py-1 rounded-lg border border-[#d4af37]/25"
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      Ganti Sesi
+                    </button>
+                  )}
+                  <button
+                    onClick={handleLogout}
+                    className="text-xs text-[#6e6358] hover:text-[#2a241e] font-semibold transition"
+                  >
+                    Ganti Akun
+                  </button>
+                </div>
               </div>
 
               {/* Progress bar */}
@@ -1111,12 +1339,23 @@ export default function EvaluationForm() {
                     Tinjau Peserta yang Dilewati ↺
                   </button>
                 )}
+                {eligiblePeriods.length > 1 && (
+                  <button
+                    onClick={() => {
+                      setTarget(null);
+                      setStep('select_period');
+                    }}
+                    className={isMagista
+                      ? "w-full sm:w-auto px-6 py-3.5 bg-[#FEF3C7] hover:bg-[#FDE68A] text-[#92400E] font-bold text-xs rounded-xl border-2 border-[#292524] shadow-[2px_2px_0px_#292524] transition flex items-center justify-center gap-1.5"
+                      : "w-full sm:w-auto px-6 py-3.5 bg-white text-[#b38f24] hover:bg-[#d4af37]/10 font-bold text-xs rounded-xl border border-[#d4af37]/35 shadow-sm transition flex items-center justify-center gap-1.5"
+                    }
+                  >
+                    <Layers className="w-4 h-4" />
+                    Pilih Penilaian Lainnya ({eligiblePeriods.length})
+                  </button>
+                )}
                 <button
-                  onClick={() => {
-                    setEvaluator(null);
-                    setTarget(null);
-                    setStep('select_evaluator');
-                  }}
+                  onClick={handleLogout}
                   className={isMagista
                     ? "w-full sm:w-auto px-8 py-3.5 bg-[#EA580C] hover:bg-[#C2410C] text-white font-extrabold text-sm rounded-xl border-2 border-[#292524] shadow-[3px_3px_0px_#292524] active:translate-x-[1px] active:translate-y-[1px] transition"
                     : "w-full sm:w-auto px-12 py-3.5 bg-gradient-to-r from-[#d4af37] to-[#b38f24] hover:from-[#e5c255] hover:to-[#c29d2b] text-[#1f1b18] font-bold text-sm rounded-xl transition shadow-md shadow-[#d4af37]/15"

@@ -294,7 +294,7 @@ export default function AdminPortal() {
     }
   };
 
-  const handleTogglePeriodActive = async (periodId: string) => {
+  const handleTogglePeriodStatus = async (periodId: string, status: 'active' | 'inactive') => {
     const code = adminToken;
     try {
       setLoadingData(true);
@@ -304,7 +304,7 @@ export default function AdminPortal() {
           'Authorization': `Bearer ${code}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ activeId: periodId })
+        body: JSON.stringify({ periodId, status })
       });
       if (res.ok) {
         // Refresh periods
@@ -316,7 +316,8 @@ export default function AdminPortal() {
           setPeriods(refreshedData.periods);
         }
       } else {
-        alert('Gagal mengaktifkan periode.');
+        const data = await res.json();
+        alert(data.error || 'Gagal mengubah status periode.');
       }
     } catch (err) {
       alert('Koneksi bermasalah.');
@@ -581,11 +582,11 @@ export default function AdminPortal() {
               <select
                 value={selectedPeriodId}
                 onChange={(e) => setSelectedPeriodId(e.target.value)}
-                className="flex-1 bg-[#faf8f5] border border-[#e5dfd3] rounded-xl px-3.5 py-2.5 text-xs text-[#2a241e] focus:outline-none focus:border-[#d4af37] focus:ring-1 focus:ring-[#d4af37] transition"
+                className="flex-1 bg-[#faf8f5] border border-[#e5dfd3] rounded-xl px-3.5 py-2.5 text-xs text-[#2a241e] focus:outline-none focus:border-[#d4af37] focus:ring-1 focus:ring-[#d4af37] transition font-medium"
               >
                 {periods.map((p) => (
                   <option key={p.id} value={p.id} className="bg-white text-[#2a241e]">
-                    {p.name} {p.status === 'active' ? '(Aktif)' : ''}
+                    {p.name} {p.status === 'active' ? '(🟢 Aktif)' : '(⚪ Nonaktif)'}
                   </option>
                 ))}
               </select>
@@ -601,20 +602,38 @@ export default function AdminPortal() {
             </div>
 
             {currentPeriod && (
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-[10px] text-[#6e6358]/70">Status:</span>
-                {currentPeriod.status === 'active' ? (
-                  <span className="text-[10px] font-bold text-emerald-600 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-1">
-                    🟢 Sedang Aktif Menerima Nilai
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] text-[#6e6358]/70">Status Periode Ini:</span>
+                  {currentPeriod.status === 'active' ? (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-emerald-600 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-1">
+                        🟢 Sedang Aktif
+                      </span>
+                      <button
+                        onClick={() => handleTogglePeriodStatus(currentPeriod.id, 'inactive')}
+                        className="text-[10px] font-bold text-rose-600 hover:text-rose-700 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 px-2 py-0.5 rounded-full transition"
+                        title="Tutup / Nonaktifkan periode ini"
+                      >
+                        Nonaktifkan
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => handleTogglePeriodStatus(currentPeriod.id, 'active')}
+                      className="text-[10px] font-bold text-[#b38f24] hover:text-[#d4af37] bg-[#d4af37]/10 hover:bg-[#d4af37]/20 border border-[#d4af37]/20 px-2.5 py-0.5 rounded-full transition"
+                    >
+                      Aktifkan Periode Ini
+                    </button>
+                  )}
+                </div>
+
+                <div className="text-[10px] text-[#6e6358]/80 bg-[#faf8f5] border border-[#e5dfd3] rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+                  <span>Total Periode Sedang Aktif:</span>
+                  <span className="font-bold text-[#b38f24] bg-[#d4af37]/10 px-2 py-0.5 rounded-md">
+                    {periods.filter((p) => p.status === 'active').length} Periode Aktif
                   </span>
-                ) : (
-                  <button
-                    onClick={() => handleTogglePeriodActive(currentPeriod.id)}
-                    className="text-[10px] font-bold text-[#b38f24] hover:text-[#d4af37] bg-[#d4af37]/10 border border-[#d4af37]/20 px-2.5 py-0.5 rounded-full transition"
-                  >
-                    Aktifkan Periode Ini
-                  </button>
-                )}
+                </div>
               </div>
             )}
           </div>

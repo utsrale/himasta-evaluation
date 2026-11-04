@@ -68,6 +68,25 @@ export async function getPeriods(): Promise<Period[]> {
   return (data || []) as Period[];
 }
 
+export async function getPeriodById(id: string): Promise<Period | undefined> {
+  const { data, error } = await supabase.from('periods').select('*').eq('id', id).single();
+  if (error) {
+    if (error.code === 'PGRST116') return undefined;
+    console.error(`Error fetching period with id ${id} from Supabase:`, error);
+    return undefined;
+  }
+  return data as Period;
+}
+
+export async function getActivePeriods(): Promise<Period[]> {
+  const { data, error } = await supabase.from('periods').select('*').eq('status', 'active');
+  if (error) {
+    console.error('Error fetching active periods from Supabase:', error);
+    return [];
+  }
+  return (data || []) as Period[];
+}
+
 export async function getActivePeriod(): Promise<Period | undefined> {
   const { data, error } = await supabase.from('periods').select('*').eq('status', 'active').limit(1);
   if (error) {
@@ -77,14 +96,15 @@ export async function getActivePeriod(): Promise<Period | undefined> {
   return data && data.length > 0 ? (data[0] as Period) : undefined;
 }
 
-export async function addPeriod(name: string, type: Period['type'] = 'routine'): Promise<Period> {
-  // Set all current periods to inactive
-  const { error: updateError } = await supabase.from('periods').update({ status: 'inactive' }).neq('id', '');
-  if (updateError) {
-    console.error('Error setting periods to inactive in Supabase:', updateError);
-    throw updateError;
+export async function updatePeriodStatus(periodId: string, status: 'active' | 'inactive'): Promise<void> {
+  const { error } = await supabase.from('periods').update({ status }).eq('id', periodId);
+  if (error) {
+    console.error(`Error updating period ${periodId} status to ${status} in Supabase:`, error);
+    throw error;
   }
-  
+}
+
+export async function addPeriod(name: string, type: Period['type'] = 'routine'): Promise<Period> {
   const newPeriod: Period = {
     id: 'period_' + Date.now().toString(36),
     name,
@@ -100,18 +120,7 @@ export async function addPeriod(name: string, type: Period['type'] = 'routine'):
 }
 
 export async function setActivePeriod(periodId: string): Promise<void> {
-  // Set all to inactive
-  const { error: err1 } = await supabase.from('periods').update({ status: 'inactive' }).neq('id', '');
-  if (err1) {
-    console.error('Error updating status to inactive in Supabase:', err1);
-    throw err1;
-  }
-  // Set target to active
-  const { error: err2 } = await supabase.from('periods').update({ status: 'active' }).eq('id', periodId);
-  if (err2) {
-    console.error(`Error activating period ${periodId} in Supabase:`, err2);
-    throw err2;
-  }
+  await updatePeriodStatus(periodId, 'active');
 }
 
 // Helpers for Evaluations

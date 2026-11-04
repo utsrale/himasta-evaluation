@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getStaffById, getActivePeriod, addEvaluation } from '@/lib/db';
+import { getStaffById, getActivePeriod, getPeriodById, addEvaluation, Period } from '@/lib/db';
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const {
+      periodId,
       evaluatorId,
       targetId,
       scoreSikap,
@@ -26,7 +27,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Data penilai dan staf yang dinilai harus lengkap.' }, { status: 400 });
     }
 
-    const activePeriod = await getActivePeriod();
+    let activePeriod: Period | undefined;
+    if (periodId) {
+      const p = await getPeriodById(periodId);
+      if (p && p.status === 'active') {
+        activePeriod = p;
+      } else {
+        return NextResponse.json({ error: 'Periode penilaian tidak ditemukan atau sudah tidak aktif.' }, { status: 400 });
+      }
+    } else {
+      activePeriod = await getActivePeriod();
+    }
+
     if (!activePeriod) {
       return NextResponse.json({ error: 'Tidak ada periode penilaian yang aktif saat ini.' }, { status: 400 });
     }
