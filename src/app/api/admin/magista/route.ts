@@ -50,30 +50,35 @@ export async function GET(request: Request) {
       const deptInterns = interns.filter((i) => i.department === dept);
 
       const phtProgress = deptPHTs.map((pht) => {
-        let doneFgd = 0;
-        let doneBidang = 0;
+        const doneFgd = allEvaluations.filter(
+          (e) => e.evaluatorId === pht.id && fgdPeriodIds.has(e.periodId)
+        ).length;
+        const doneBidang = allEvaluations.filter(
+          (e) => e.evaluatorId === pht.id && bidangPeriodIds.has(e.periodId)
+        ).length;
+        const doneAngkatan = allEvaluations.filter(
+          (e) => e.evaluatorId === pht.id && angkatanPeriodIds.has(e.periodId)
+        ).length;
 
-        if (activePeriod) {
-          const doneActive = allEvaluations.filter(
-            (e) => e.evaluatorId === pht.id && e.periodId === activePeriod.id
-          ).length;
-          return {
-            id: pht.id,
-            name: pht.name,
-            jabatan: pht.jabatan,
-            done: doneActive,
-            total: deptInterns.length,
-            isFinished: doneActive >= deptInterns.length && deptInterns.length > 0,
-          };
-        }
+        const doneActive = activePeriod
+          ? allEvaluations.filter(
+              (e) => e.evaluatorId === pht.id && e.periodId === activePeriod.id
+            ).length
+          : 0;
 
         return {
           id: pht.id,
           name: pht.name,
           jabatan: pht.jabatan,
-          done: 0,
+          done: doneActive,
           total: deptInterns.length,
-          isFinished: false,
+          isFinished: doneActive >= deptInterns.length && deptInterns.length > 0,
+          doneFgd,
+          isFinishedFgd: doneFgd >= deptInterns.length && deptInterns.length > 0,
+          doneBidang,
+          isFinishedBidang: doneBidang >= deptInterns.length && deptInterns.length > 0,
+          doneAngkatan,
+          isFinishedAngkatan: doneAngkatan >= deptInterns.length && deptInterns.length > 0,
         };
       });
 

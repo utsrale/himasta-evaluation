@@ -1234,21 +1234,38 @@ export default function AdminPortal() {
                                 {dp.totalInterns} Peserta
                               </span>
                             </div>
-                            <div className="space-y-1">
+                            <div className="space-y-1.5">
                               {dp.phts.map((pht: any) => (
-                                <div key={pht.id} className="flex items-center justify-between text-[11px] py-1 border-t border-stone-100">
-                                  <span className="truncate max-w-[140px] text-stone-700" title={pht.name}>
+                                <div key={pht.id} className="flex flex-col sm:flex-row sm:items-center justify-between text-[11px] py-1.5 border-t border-stone-100 gap-1">
+                                  <span className="truncate max-w-[130px] font-medium text-stone-700" title={pht.name}>
                                     {pht.name}
                                   </span>
-                                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                    pht.isFinished 
-                                      ? 'bg-emerald-100 text-emerald-800' 
-                                      : pht.done > 0 
-                                      ? 'bg-amber-100 text-amber-800' 
-                                      : 'bg-rose-100 text-rose-800'
-                                  }`}>
-                                    {pht.done} / {pht.total}
-                                  </span>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                        pht.isFinishedFgd
+                                          ? 'bg-emerald-100 text-emerald-800'
+                                          : pht.doneFgd > 0
+                                          ? 'bg-amber-100 text-amber-800'
+                                          : 'bg-stone-100 text-stone-500'
+                                      }`}
+                                      title={`FGD: ${pht.doneFgd}/${pht.total} peserta dinilai`}
+                                    >
+                                      FGD: {pht.doneFgd}/{pht.total}
+                                    </span>
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                        pht.isFinishedBidang
+                                          ? 'bg-emerald-100 text-emerald-800'
+                                          : pht.doneBidang > 0
+                                          ? 'bg-amber-100 text-amber-800'
+                                          : 'bg-stone-100 text-stone-500'
+                                      }`}
+                                      title={`Magang Bidang: ${pht.doneBidang}/${pht.total} peserta dinilai`}
+                                    >
+                                      Bidang: {pht.doneBidang}/{pht.total}
+                                    </span>
+                                  </div>
                                 </div>
                               ))}
                             </div>
