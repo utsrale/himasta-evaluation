@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Lock, LayoutDashboard, Calendar, FileSpreadsheet, LogOut, 
   Search, ShieldCheck, RefreshCw, Plus, Award, ArrowLeftRight, Check, ListFilter, Users, Trash2,
-  ClipboardList, AlertCircle, CheckCircle2, Clock, Filter
+  ClipboardList, AlertCircle, CheckCircle2, Clock, Filter, Eye, EyeOff
 } from 'lucide-react';
 
 interface Period {
@@ -70,6 +70,7 @@ export default function AdminPortal() {
   // Auth states
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [passcode, setPasscode] = useState('');
+  const [showPasscode, setShowPasscode] = useState(false);
   const [adminToken, setAdminToken] = useState('');
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -221,6 +222,7 @@ export default function AdminPortal() {
     setIsAuthenticated(false);
     setAdminToken('');
     setPasscode('');
+    setShowPasscode(false);
     setPeriods([]);
     setRankings([]);
     setRawEvaluations([]);
@@ -491,14 +493,28 @@ export default function AdminPortal() {
             <form onSubmit={handleLoginSubmit} className="space-y-4 w-full">
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold uppercase tracking-wider text-[#6e6358]/70">Passcode Admin</label>
-                <input
-                  type="password"
-                  placeholder="••••••••"
-                  className="w-full px-4 py-3 bg-[#faf8f5] border border-[#e5dfd3] rounded-xl focus:border-[#d4af37] focus:outline-none transition text-sm text-center tracking-widest text-[#2a241e] placeholder-[#a09689]/40"
-                  value={passcode}
-                  onChange={(e) => setPasscode(e.target.value)}
-                  disabled={authLoading}
-                />
+                <div className="relative">
+                  <input
+                    type={showPasscode ? 'text' : 'password'}
+                    placeholder={showPasscode ? 'Masukkan passcode...' : '••••••••'}
+                    className="w-full pl-10 pr-10 py-3 bg-[#faf8f5] border border-[#e5dfd3] rounded-xl focus:border-[#d4af37] focus:outline-none transition text-sm text-center tracking-widest text-[#2a241e] placeholder-[#a09689]/40"
+                    value={passcode}
+                    onChange={(e) => setPasscode(e.target.value)}
+                    disabled={authLoading}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasscode(!showPasscode)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6e6358]/60 hover:text-[#b38f24] transition p-1 rounded-lg focus:outline-none"
+                    title={showPasscode ? 'Sembunyikan passcode' : 'Lihat passcode'}
+                  >
+                    {showPasscode ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </div>
 
               <button
