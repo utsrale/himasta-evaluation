@@ -19,13 +19,24 @@ interface RankingRow {
   staffId: string;
   name: string;
   department: string;
+  division?: string;
+  nim?: string;
+  isKoor?: boolean;
+  isKetuaPelaksana?: boolean;
+  jabatan?: string;
   countStaff: number;
   avgStaff: number | null;
   countPht: number;
   avgPht: number | null;
   countDirector: number;
   avgDirector: number | null;
+  avgSikap?: number | null;
+  avgKomunikasi?: number | null;
+  avgImprovement?: number | null;
+  avgProfesionalisme?: number | null;
+  avgLeadership?: number | null;
   totalEvaluations: number;
+  expectedEvaluations?: number;
   finalScore: number;
   category: string;
 }
@@ -59,8 +70,12 @@ interface EvaluatorProgress {
   id: string;
   name: string;
   department: string;
+  division?: string;
+  nim?: string;
   role: string;
   jabatan: string;
+  isKoor?: boolean;
+  isKetuaPelaksana?: boolean;
   totalTargets: number;
   doneCount: number;
   isComplete: boolean;
@@ -107,7 +122,7 @@ export default function AdminPortal() {
   const [magistaSearch, setMagistaSearch] = useState('');
   const [showScriptModal, setShowScriptModal] = useState(false);
   const [copiedScript, setCopiedScript] = useState(false);
-  const [showAngkatanProgress, setShowAngkatanProgress] = useState(false);
+  const [showAngkatanProgress, setShowAngkatanProgress] = useState(true);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -175,6 +190,7 @@ export default function AdminPortal() {
   // Fetch dashboard data once authenticated and period is selected
   useEffect(() => {
     if (isAuthenticated && selectedPeriodId) {
+      setDepartmentFilter('');
       fetchData(selectedPeriodId);
     }
   }, [isAuthenticated, selectedPeriodId]);
@@ -388,17 +404,26 @@ export default function AdminPortal() {
     return `/api/admin/export?periodId=${selectedPeriodId}&token=${encodeURIComponent(code)}`;
   };
 
-  // Filter rankings based on search query and department filter
+  // Filter rankings based on search query and department/division filter
+  const currentPeriodObj = periods.find((p) => p.id === selectedPeriodId);
+  const isAngkatanPeriod = currentPeriodObj?.type === 'magista_angkatan';
+
   const filteredRankings = (() => {
     let filtered = rankings.filter((r) =>
       r.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       r.department.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (r.division || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (r.nim || '').includes(searchQuery) ||
       r.category.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
-    // Apply department filter
+    // Apply department / division filter
     if (departmentFilter) {
-      filtered = filtered.filter((r) => r.department === departmentFilter);
+      filtered = filtered.filter((r) =>
+        isAngkatanPeriod
+          ? (r.division === departmentFilter || r.department === departmentFilter)
+          : r.department === departmentFilter
+      );
     }
 
     // Re-sort and re-rank within the filtered set
@@ -414,8 +439,10 @@ export default function AdminPortal() {
     }));
   })();
 
-  // Get unique departments from rankings for filter dropdown
-  const availableDepartments = Array.from(new Set(rankings.map((r) => r.department))).sort();
+  // Get unique departments (or angkatan divisions) from rankings for filter dropdown
+  const availableDepartments = Array.from(
+    new Set(rankings.map((r) => (isAngkatanPeriod ? (r.division || r.department) : r.department)))
+  ).sort();
 
   // Filter raw evaluations based on search query
   const filteredRaw = rawEvaluations.filter((r) =>
@@ -544,6 +571,8 @@ export default function AdminPortal() {
   // MAIN DASHBOARD VIEW
   const currentPeriod = periods.find((p) => p.id === selectedPeriodId);
   const isSelectedPeriodPleno = currentPeriod?.type === 'pleno';
+  const isSelectedPeriodAngkatan = currentPeriod?.type === 'magista_angkatan';
+  const angkatanActivePeriod = periods.find((p) => p.type === 'magista_angkatan' && p.status === 'active');
 
   return (
     <div className="flex-1 bg-gradient-to-br from-[#faf8f5] via-[#f5f1eb] to-[#ece7de] text-[#2a241e] flex flex-col justify-between min-h-screen font-sans selection:bg-[#d4af37]/25 selection:text-[#2a241e]">
@@ -589,17 +618,17 @@ export default function AdminPortal() {
         {/* Dashboard Grid Header */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* Period Selector Card */}
-          <div className="bg-white/95 border border-[#e5dfd3] backdrop-blur-lg rounded-2xl p-5 space-y-4 shadow-sm">
+          <div className="bg-white/95 border border-[#e5dfd3] backdrop-blur-lg rounded-2xl p-5 space-y-4 shadow-sm min-w-0">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[#6e6358]/70 flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-[#b38f24]" />
               Periode Penilaian
             </h2>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <select
                 value={selectedPeriodId}
                 onChange={(e) => setSelectedPeriodId(e.target.value)}
-                className="flex-1 bg-[#faf8f5] border border-[#e5dfd3] rounded-xl px-3.5 py-2.5 text-xs text-[#2a241e] focus:outline-none focus:border-[#d4af37] focus:ring-1 focus:ring-[#d4af37] transition font-medium"
+                className="flex-1 min-w-0 w-full truncate bg-[#faf8f5] border border-[#e5dfd3] rounded-xl px-3.5 py-2.5 text-xs text-[#2a241e] focus:outline-none focus:border-[#d4af37] focus:ring-1 focus:ring-[#d4af37] transition font-medium"
               >
                 {periods.map((p) => (
                   <option key={p.id} value={p.id} className="bg-white text-[#2a241e]">
@@ -610,7 +639,7 @@ export default function AdminPortal() {
 
               <button
                 onClick={() => setShowAddPeriod(true)}
-                className="px-3.5 py-2.5 bg-gradient-to-r from-[#d4af37] to-[#b38f24] hover:from-[#e5c255] hover:to-[#c29d2b] text-[#1f1b18] font-bold rounded-xl transition text-xs flex items-center justify-center gap-1.5 shadow-md shadow-[#d4af37]/15"
+                className="shrink-0 px-3.5 py-2.5 bg-gradient-to-r from-[#d4af37] to-[#b38f24] hover:from-[#e5c255] hover:to-[#c29d2b] text-[#1f1b18] font-bold rounded-xl transition text-xs flex items-center justify-center gap-1.5 shadow-md shadow-[#d4af37]/15"
                 title="Buka Periode Baru"
               >
                 <Plus className="w-4 h-4" />
@@ -620,7 +649,7 @@ export default function AdminPortal() {
 
             {currentPeriod && (
               <div className="space-y-2 pt-1">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between flex-wrap gap-1.5">
                   <span className="text-[10px] text-[#6e6358]/70">Status Periode Ini:</span>
                   {currentPeriod.status === 'active' ? (
                     <div className="flex items-center gap-1.5">
@@ -651,6 +680,26 @@ export default function AdminPortal() {
                     {periods.filter((p) => p.status === 'active').length} Periode Aktif
                   </span>
                 </div>
+
+                {periods.filter((p) => p.status === 'active').length > 1 && (
+                  <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                    <span className="text-[10px] text-[#6e6358]/70">Pilih Cepat:</span>
+                    {periods.filter((p) => p.status === 'active').map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setSelectedPeriodId(p.id)}
+                        className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold transition border ${
+                          selectedPeriodId === p.id
+                            ? 'bg-[#d4af37] text-[#1f1b18] border-[#b38f24] shadow-xs'
+                            : 'bg-white text-[#6e6358] border-[#e5dfd3] hover:border-[#d4af37]'
+                        }`}
+                      >
+                        {p.type.startsWith('magista_') ? '🌻 ' : ''}{p.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -659,14 +708,16 @@ export default function AdminPortal() {
           <div className="bg-white/95 border border-[#e5dfd3] backdrop-blur-lg rounded-2xl p-5 flex flex-col justify-between shadow-sm">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[#6e6358]/70 flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5 text-[#b38f24]" />
-              Partisipasi Staf
+              {isSelectedPeriodAngkatan ? 'Partisipasi Peserta Magang' : 'Partisipasi Staf'}
             </h2>
             <div className="py-2">
               <span className="text-3xl font-black text-[#2a241e]">{rankings.filter(r => r.totalEvaluations > 0).length}</span>
-              <span className="text-sm text-[#6e6358]"> / {rankings.length} Staf Dinilai</span>
+              <span className="text-sm text-[#6e6358]"> / {rankings.length} {isSelectedPeriodAngkatan ? 'Peserta Dinilai' : 'Staf Dinilai'}</span>
             </div>
             <p className="text-[10px] text-[#6e6358]/70">
-              Jumlah staf yang telah menerima minimal satu suara evaluasi.
+              {isSelectedPeriodAngkatan
+                ? 'Jumlah peserta magang angkatan yang telah menerima minimal satu nilai evaluasi.'
+                : 'Jumlah staf yang telah menerima minimal satu suara evaluasi.'}
             </p>
           </div>
 
@@ -702,7 +753,7 @@ export default function AdminPortal() {
                 }`}
               >
                 <Award className="w-3.5 h-3.5" />
-                Ranking Staf
+                {isSelectedPeriodAngkatan ? 'Ranking Magang Angkatan' : 'Ranking Staf'}
               </button>
               <button
                 onClick={() => setActiveTab('progress')}
@@ -711,7 +762,7 @@ export default function AdminPortal() {
                 }`}
               >
                 <ClipboardList className="w-3.5 h-3.5" />
-                Belum Mengisi
+                {isSelectedPeriodAngkatan ? 'Progres Penilai Magang' : 'Belum Mengisi'}
                 {evaluatorProgress.filter(p => !p.isComplete).length > 0 && (
                   <span className="ml-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-rose-500 text-white">
                     {evaluatorProgress.filter(p => !p.isComplete).length}
@@ -773,18 +824,20 @@ export default function AdminPortal() {
               {/* TAB 1: RANKINGS */}
               {activeTab === 'ranking' && (
                 <div className="space-y-4">
-                  {/* Department Filter */}
+                  {/* Department / Division Filter */}
                   <div className="flex items-center gap-3 flex-wrap">
                     <div className="flex items-center gap-2">
                       <Filter className="w-3.5 h-3.5 text-[#6e6358]/60" />
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#6e6358]/70">Departemen:</span>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#6e6358]/70">
+                        {isSelectedPeriodAngkatan ? 'Divisi Angkatan:' : 'Departemen:'}
+                      </span>
                     </div>
                     <select
                       value={departmentFilter}
                       onChange={(e) => setDepartmentFilter(e.target.value)}
                       className="bg-[#faf8f5] border border-[#e5dfd3] rounded-lg px-3 py-1.5 text-xs text-[#2a241e] focus:outline-none focus:border-[#d4af37] transition"
                     >
-                      <option value="">Semua Departemen</option>
+                      <option value="">{isSelectedPeriodAngkatan ? 'Semua Divisi' : 'Semua Departemen'}</option>
                       {availableDepartments.map((dept) => (
                         <option key={dept} value={dept}>{dept}</option>
                       ))}
@@ -799,7 +852,7 @@ export default function AdminPortal() {
                     )}
                     {departmentFilter && (
                       <span className="text-[10px] font-bold text-[#b38f24] bg-[#d4af37]/10 border border-[#d4af37]/25 px-2.5 py-1 rounded-lg">
-                        Menampilkan ranking internal {departmentFilter} ({filteredRankings.length} staf)
+                        Menampilkan ranking internal {departmentFilter} ({filteredRankings.length} {isSelectedPeriodAngkatan ? 'peserta' : 'staf'})
                       </span>
                     )}
                   </div>
@@ -809,9 +862,17 @@ export default function AdminPortal() {
                     <thead>
                       <tr className="bg-[#faf8f5] border-b border-[#e5dfd3] text-[#6e6358]/80 uppercase text-[10px] font-black tracking-wider">
                         <th className="py-3 px-4 text-center w-12">Rank</th>
-                        <th className="py-3 px-4">Nama Staf</th>
-                        <th className="py-3 px-4">Departemen</th>
-                        {!isSelectedPeriodPleno && (
+                        <th className="py-3 px-4">{isSelectedPeriodAngkatan ? 'Nama Peserta Magang' : 'Nama Staf'}</th>
+                        <th className="py-3 px-4">{isSelectedPeriodAngkatan ? 'Divisi & Departemen' : 'Departemen'}</th>
+                        {isSelectedPeriodAngkatan ? (
+                          <>
+                            <th className="py-3 px-3 text-center">Sikap</th>
+                            <th className="py-3 px-3 text-center">Komunikasi</th>
+                            <th className="py-3 px-3 text-center">Improvement</th>
+                            <th className="py-3 px-3 text-center">Prof.</th>
+                            <th className="py-3 px-3 text-center">Leadership</th>
+                          </>
+                        ) : !isSelectedPeriodPleno && (
                           <>
                             <th className="py-3 px-4 text-center">Staff (40%)</th>
                             <th className="py-3 px-4 text-center">PHT (50%)</th>
@@ -831,14 +892,37 @@ export default function AdminPortal() {
                               {getRankBadge(r.rank) || r.rank}
                             </td>
                             <td className="py-3.5 px-4 font-bold text-[#2a241e] hover:text-[#b38f24] transition">
-                              {r.name}
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span>{r.name}</span>
+                                {r.isKetuaPelaksana && (
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-bold">
+                                    Ketua Pelaksana
+                                  </span>
+                                )}
+                                {r.isKoor && (
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 border border-orange-300 font-bold">
+                                    Koor
+                                  </span>
+                                )}
+                              </div>
+                              {r.nim && (
+                                <span className="block text-[10px] font-mono font-normal text-[#6e6358]/70">{r.nim}</span>
+                              )}
                             </td>
                             <td className="py-3.5 px-4">
                               <span className="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5dfd3] text-[10px] text-[#6e6358]">
                                 {r.department}
                               </span>
                             </td>
-                            {!isSelectedPeriodPleno && (
+                            {isSelectedPeriodAngkatan ? (
+                              <>
+                                <td className="py-3.5 px-3 text-center text-[#2a241e]/90">{r.avgSikap ?? '-'}</td>
+                                <td className="py-3.5 px-3 text-center text-[#2a241e]/90">{r.avgKomunikasi ?? '-'}</td>
+                                <td className="py-3.5 px-3 text-center text-[#2a241e]/90">{r.avgImprovement ?? '-'}</td>
+                                <td className="py-3.5 px-3 text-center text-[#2a241e]/90">{r.avgProfesionalisme ?? '-'}</td>
+                                <td className="py-3.5 px-3 text-center text-[#2a241e]/90">{r.avgLeadership ?? '-'}</td>
+                              </>
+                            ) : !isSelectedPeriodPleno && (
                               <>
                                 <td className="py-3.5 px-4 text-center text-[#2a241e]/90">
                                   {r.avgStaff !== null ? (
@@ -857,7 +941,11 @@ export default function AdminPortal() {
                                 </td>
                               </>
                             )}
-                            <td className="py-3.5 px-4 text-center font-medium text-[#6e6358]">{r.totalEvaluations}</td>
+                            <td className="py-3.5 px-4 text-center font-medium text-[#6e6358]">
+                              {isSelectedPeriodAngkatan && r.expectedEvaluations !== undefined
+                                ? `${r.totalEvaluations}/${r.expectedEvaluations}`
+                                : r.totalEvaluations}
+                            </td>
                             <td className="py-3.5 px-4 text-center font-black text-[#b38f24] text-sm">
                               {r.totalEvaluations > 0 ? r.finalScore : '-'}
                             </td>
@@ -870,7 +958,7 @@ export default function AdminPortal() {
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={isSelectedPeriodPleno ? 6 : 9} className="py-8 text-center text-[#6e6358]/40">
+                          <td colSpan={isSelectedPeriodAngkatan ? 11 : isSelectedPeriodPleno ? 6 : 9} className="py-8 text-center text-[#6e6358]/40">
                             Tidak ada data ranking.
                           </td>
                         </tr>
@@ -891,9 +979,10 @@ export default function AdminPortal() {
                   p.jabatan.toLowerCase().includes(searchQuery.toLowerCase())
                 );
 
-                const getRoleLabel = (role: string) => {
+                const getRoleLabel = (role: string, jabatan?: string) => {
                   if (role === 'director_vice') return 'Director/Vice Director';
                   if (role === 'pht') return 'PHT';
+                  if (role === 'intern') return jabatan || 'Peserta Magang';
                   return 'Staff';
                 };
 
@@ -959,7 +1048,7 @@ export default function AdminPortal() {
                             <th className="py-3 px-4 text-center w-12">No</th>
                             <th className="py-3 px-4">Nama Evaluator</th>
                             <th className="py-3 px-4">Jabatan</th>
-                            <th className="py-3 px-4">Departemen</th>
+                            <th className="py-3 px-4">{isSelectedPeriodAngkatan ? 'Divisi Angkatan' : 'Departemen'}</th>
                             <th className="py-3 px-4 text-center">Progress</th>
                             <th className="py-3 px-4 text-center w-28">Status</th>
                           </tr>
@@ -976,9 +1065,12 @@ export default function AdminPortal() {
                               .map((p, idx) => (
                                 <tr key={p.id} className={`hover:bg-black/[0.02] transition ${!p.isComplete ? '' : 'opacity-60'}`}>
                                   <td className="py-3 px-4 text-center text-[#6e6358]/55">{idx + 1}</td>
-                                  <td className="py-3 px-4 font-bold text-[#2a241e]">{p.name}</td>
+                                  <td className="py-3 px-4 font-bold text-[#2a241e]">
+                                    {p.name}
+                                    {p.nim && <span className="block text-[10px] font-mono font-normal text-[#6e6358]/70">{p.nim}</span>}
+                                  </td>
                                   <td className="py-3 px-4 text-[#6e6358]">
-                                    <span className="text-[10px]">{getRoleLabel(p.role)}</span>
+                                    <span className="text-[10px] font-semibold">{getRoleLabel(p.role, p.jabatan)}</span>
                                   </td>
                                   <td className="py-3 px-4">
                                     <span className="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5dfd3] text-[10px] text-[#6e6358]">
@@ -1163,8 +1255,25 @@ export default function AdminPortal() {
                         </span>
                       </div>
                       <p className="text-xs text-stone-600 mt-1">
-                        Monitoring penilaian FGD dan Magang Bidang oleh PHT masing-masing departemen.
+                        Monitoring penilaian FGD, Magang Bidang (PHT), dan Magang Angkatan (Peer Divisi &amp; Ketua Pelaksana).
                       </p>
+                      {angkatanActivePeriod && (
+                        <div className="mt-2.5 flex items-center gap-2 flex-wrap">
+                          <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-300 px-2.5 py-0.5 rounded-full">
+                            🟢 {angkatanActivePeriod.name} Sedang Aktif
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedPeriodId(angkatanActivePeriod.id);
+                              setActiveTab('progress');
+                            }}
+                            className="text-[11px] font-bold text-[#EA580C] hover:underline"
+                          >
+                            Lihat Detail Progres Per Orang →
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">

@@ -41,6 +41,7 @@ export default function EvaluationForm() {
   // Data lists
   const [availableTargets, setAvailableTargets] = useState<Staff[]>([]);
   const [activePeriod, setActivePeriod] = useState<Period | null>(null);
+  const [activePeriodsList, setActivePeriodsList] = useState<Period[]>([]);
   const [eligiblePeriods, setEligiblePeriods] = useState<EligiblePeriodItem[]>([]);
   const [progress, setProgress] = useState<Progress | null>(null);
 
@@ -83,6 +84,9 @@ export default function EvaluationForm() {
         const data = await res.json();
         if (res.ok) {
           setActivePeriod(data.activePeriod);
+          if (data.activePeriods) {
+            setActivePeriodsList(data.activePeriods);
+          }
         } else {
           setErrorMsg(data.error || 'Gagal memuat data staf.');
         }
@@ -539,10 +543,26 @@ export default function EvaluationForm() {
                 <img src="/logo.png" alt="Logo HIMASTA" className="object-contain w-full h-full" />
               </div>
               <div className="text-center w-full">
-                <h2 className="text-xl md:text-2xl font-bold tracking-tight bg-gradient-to-b from-[#2a241e] to-[#b38f24] bg-clip-text text-transparent">Sistem Penilaian Staf</h2>
+                <h2 className="text-xl md:text-2xl font-bold tracking-tight bg-gradient-to-b from-[#2a241e] to-[#b38f24] bg-clip-text text-transparent">Portal Evaluasi HIMASTA</h2>
                 <p className="text-sm text-[#6e6358] mt-1">
-                  Masukkan email SSO HIMASTA Anda untuk memverifikasi identitas.
+                  Masukkan email SSO UNS Anda untuk memverifikasi identitas &amp; sesi penilaian.
                 </p>
+                {activePeriodsList.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 mt-3">
+                    {activePeriodsList.map((p) => (
+                      <span
+                        key={p.id}
+                        className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                          p.type.startsWith('magista_')
+                            ? 'bg-[#FEF3C7] text-[#92400E] border-[#F59E0B]'
+                            : 'bg-[#d4af37]/10 text-[#b38f24] border-[#d4af37]/30'
+                        }`}
+                      >
+                        {p.type.startsWith('magista_') ? '🌻 ' : '🏛️ '}{p.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="space-y-4 w-full">

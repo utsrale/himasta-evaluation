@@ -89,11 +89,21 @@ export async function GET(request: Request) {
     });
 
     // 2. Calculate rankings
-    const targetRolesForRanking = isPleno ? ['staff', 'pht'] : ['staff'];
+    const targetRolesForRanking = isPleno
+      ? ['staff', 'pht']
+      : isAngkatan
+      ? ['intern']
+      : ['staff'];
+
     const rankings = staffList.filter((s) => targetRolesForRanking.includes(s.role)).map((staff) => {
       // Find all evaluations for this staff member (exclude self-evaluation)
       const staffEvals = evaluations.filter((e) => e.targetId === staff.id && e.evaluatorId !== staff.id);
       
+      const angkatanInfo = isAngkatan ? getAngkatanInfo(staff) : null;
+      const displayDept = isAngkatan
+        ? (angkatanInfo ? `${angkatanInfo.division} · ${staff.department}` : staff.department)
+        : staff.department;
+
       const staffEvaluators = staffEvals.map((e) => ({
         eval: e,
         evaluator: staffList.find((s) => s.id === e.evaluatorId),
@@ -131,7 +141,7 @@ export async function GET(request: Request) {
       const avgPht = calcGroupAvg(phtGroup);
       const avgDirector = calcGroupAvg(directorGroup);
 
-      // Calculate final score: simple average for pleno, weighted for routine
+      // Calculate final score: simple average for pleno & angkatan, weighted for routine
       let finalScore = 0;
       if (isPleno) {
         if (staffEvals.length > 0) {
@@ -145,6 +155,20 @@ export async function GET(request: Request) {
               (curr.scorePlenoKomunikasiGrup || 0) +
               (curr.scorePlenoTanggungJawab || 0)
             ) / 7;
+            return acc + evalAvg;
+          }, 0);
+          finalScore = sumOfEvals / staffEvals.length;
+        }
+      } else if (isAngkatan) {
+        if (staffEvals.length > 0) {
+          const sumOfEvals = staffEvals.reduce((acc, curr) => {
+            const evalAvg = (
+              curr.scoreSikap +
+              curr.scoreKomunikasi +
+              curr.scoreImprovement +
+              curr.scoreProfesionalisme +
+              curr.scoreLeadership
+            ) / 5;
             return acc + evalAvg;
           }, 0);
           finalScore = sumOfEvals / staffEvals.length;
@@ -171,7 +195,7 @@ export async function GET(request: Request) {
 
       // Determine category
       let category = 'Belum Dinilai';
-      const hasEvaluations = isPleno ? staffEvals.length > 0 : (avgStaff !== null || avgPht !== null || avgDirector !== null);
+      const hasEvaluations = (isPleno || isAngkatan) ? staffEvals.length > 0 : (avgStaff !== null || avgPht !== null || avgDirector !== null);
       if (hasEvaluations) {
         if (finalScore >= 8.5) category = 'Sangat Baik';
         else if (finalScore >= 7.0) category = 'Baik';
@@ -180,17 +204,41 @@ export async function GET(request: Request) {
         else category = 'Sangat Kurang';
       }
 
+      // Individual indicator averages
+      const avgSikap = staffEvals.length > 0 ? Math.round((staffEvals.reduce((s, e) => s + e.scoreSikap, 0) / staffEvals.length) * 100) / 100 : null;
+      const avgKomunikasi = staffEvals.length > 0 ? Math.round((staffEvals.reduce((s, e) => s + e.scoreKomunikasi, 0) / staffEvals.length) * 100) / 100 : null;
+      const avgImprovement = staffEvals.length > 0 ? Math.round((staffEvals.reduce((s, e) => s + e.scoreImprovement, 0) / staffEvals.length) * 100) / 100 : null;
+      const avgProfesionalisme = staffEvals.length > 0 ? Math.round((staffEvals.reduce((s, e) => s + e.scoreProfesionalisme, 0) / staffEvals.length) * 100) / 100 : null;
+      const avgLeadership = staffEvals.length > 0 ? Math.round((staffEvals.reduce((s, e) => s + e.scoreLeadership, 0) / staffEvals.length) * 100) / 100 : null;
+
+      const expectedEvaluations = isAngkatan
+        ? staffList.filter((s) => s.role === 'intern' && canEvaluateInAngkatan(s, staff)).length
+        : undefined;
+
       return {
         staffId: staff.id,
         name: staff.name,
-        department: staff.department,
+        department: displayDept,
+        division: angkatanInfo?.division,
+        nim: angkatanInfo?.nim,
+        isKoor: angkatanInfo?.isKoor,
+        isKetuaPelaksana: angkatanInfo?.isKetuaPelaksana,
+        jabatan: angkatanInfo
+          ? (angkatanInfo.isKetuaPelaksana ? 'Ketua Pelaksana' : angkatanInfo.isKoor ? 'Koordinator Divisi' : 'Anggota Divisi')
+          : staff.jabatan,
         countStaff: staffGroup.length,
         avgStaff: avgStaff !== null ? Math.round(avgStaff * 100) / 100 : null,
         countPht: phtGroup.length,
         avgPht: avgPht !== null ? Math.round(avgPht * 100) / 100 : null,
         countDirector: directorGroup.length,
         avgDirector: avgDirector !== null ? Math.round(avgDirector * 100) / 100 : null,
+        avgSikap,
+        avgKomunikasi,
+        avgImprovement,
+        avgProfesionalisme,
+        avgLeadership,
         totalEvaluations: staffEvals.length,
+        expectedEvaluations,
         finalScore: Math.round(finalScore * 100) / 100,
         category,
       };
@@ -262,12 +310,21 @@ export async function GET(request: Request) {
 
         const doneCount = evaluations.filter((e) => e.evaluatorId === evaluator.id).length;
 
+        const angkInfo = isAngkatan ? getAngkatanInfo(evaluator) : null;
+        const displayJabatan = angkInfo
+          ? (angkInfo.isKetuaPelaksana ? 'Ketua Pelaksana' : angkInfo.isKoor ? 'Koordinator Divisi' : 'Anggota Divisi')
+          : evaluator.jabatan;
+
         return {
           id: evaluator.id,
           name: evaluator.name,
           department: displayDept,
-          role: evaluator.role,
-          jabatan: evaluator.jabatan,
+          division: angkInfo?.division,
+          nim: angkInfo?.nim,
+          role: isAngkatan ? 'intern' : evaluator.role,
+          jabatan: displayJabatan,
+          isKoor: angkInfo?.isKoor,
+          isKetuaPelaksana: angkInfo?.isKetuaPelaksana,
           totalTargets,
           doneCount,
           isComplete: doneCount >= totalTargets && totalTargets > 0,

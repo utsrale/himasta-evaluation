@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getStaffList, getEvaluations, getPeriods } from '@/lib/db';
 import { isValidPasscode } from '@/lib/auth';
+import { getAngkatanInfo } from '@/lib/angkatan-plotting';
 import * as XLSX from 'xlsx';
 
 export async function GET(request: Request) {
@@ -28,6 +29,7 @@ export async function GET(request: Request) {
     const evaluations = await getEvaluations(periodId);
 
     const isPleno = period.type === 'pleno';
+    const isAngkatan = period.type === 'magista_angkatan';
 
     // 1. Prepare Data_Rapi (Raw Evaluations)
     const rawData = evaluations
@@ -35,6 +37,9 @@ export async function GET(request: Request) {
       .map((e, index) => {
       const evaluator = staffList.find((s) => s.id === e.evaluatorId);
       const target = staffList.find((s) => s.id === e.targetId);
+      const evalAngk = evaluator && isAngkatan ? getAngkatanInfo(evaluator) : null;
+      const targetAngk = target && isAngkatan ? getAngkatanInfo(target) : null;
+
       const overall = isPleno ? (
         (e.scorePlenoRespect || 0) +
         (e.scorePlenoDisiplin || 0) +
@@ -55,10 +60,16 @@ export async function GET(request: Request) {
         'No': index + 1,
         'Waktu Submit': new Date(e.createdAt).toLocaleString('id-ID'),
         'Nama Penilai': evaluator ? evaluator.name : 'Unknown',
-        'Departemen Penilai': evaluator ? evaluator.department : 'Unknown',
-        'Jabatan Penilai': evaluator ? evaluator.jabatan : 'Unknown',
+        'Departemen Penilai': evaluator
+          ? (isAngkatan ? (evalAngk ? `${evalAngk.division} · ${evaluator.department}` : evaluator.department) : evaluator.department)
+          : 'Unknown',
+        'Jabatan Penilai': evaluator
+          ? (isAngkatan ? (evalAngk?.isKetuaPelaksana ? 'Ketua Pelaksana' : (evalAngk?.isKoor ? 'Koordinator Divisi' : 'Anggota Divisi')) : evaluator.jabatan)
+          : 'Unknown',
         'Staf yang Dinilai': target ? target.name : 'Unknown',
-        'Departemen Staf': target ? target.department : 'Unknown',
+        'Departemen Staf': target
+          ? (isAngkatan ? (targetAngk ? `${targetAngk.division} · ${target.department}` : target.department) : target.department)
+          : 'Unknown',
       };
 
       if (isPleno) {
@@ -87,7 +98,12 @@ export async function GET(request: Request) {
     });
 
     // 2. Prepare Ranking
-    const targetRolesForRanking = isPleno ? ['staff', 'pht'] : ['staff'];
+    const targetRolesForRanking = isPleno
+      ? ['staff', 'pht']
+      : isAngkatan
+      ? ['intern']
+      : ['staff'];
+
     const rankings = staffList.filter((s) => targetRolesForRanking.includes(s.role)).map((staff) => {
       const staffEvals = evaluations.filter((e) => e.targetId === staff.id && e.evaluatorId !== staff.id);
       const staffEvaluators = staffEvals.map((e) => ({
@@ -126,7 +142,7 @@ export async function GET(request: Request) {
       const avgPht = calcGroupAvg(phtGroup);
       const avgDirector = calcGroupAvg(directorGroup);
 
-      // Calculate final score: simple average for pleno, weighted for routine
+      // Calculate final score: simple average for pleno & angkatan, weighted for routine
       let finalScore = 0;
       if (isPleno) {
         if (staffEvals.length > 0) {
@@ -140,6 +156,20 @@ export async function GET(request: Request) {
               (curr.scorePlenoKomunikasiGrup || 0) +
               (curr.scorePlenoTanggungJawab || 0)
             ) / 7;
+            return acc + evalAvg;
+          }, 0);
+          finalScore = sumOfEvals / staffEvals.length;
+        }
+      } else if (isAngkatan) {
+        if (staffEvals.length > 0) {
+          const sumOfEvals = staffEvals.reduce((acc, curr) => {
+            const evalAvg = (
+              curr.scoreSikap +
+              curr.scoreKomunikasi +
+              curr.scoreImprovement +
+              curr.scoreProfesionalisme +
+              curr.scoreLeadership
+            ) / 5;
             return acc + evalAvg;
           }, 0);
           finalScore = sumOfEvals / staffEvals.length;
@@ -166,7 +196,7 @@ export async function GET(request: Request) {
 
       // Determine category
       let category = 'Belum Dinilai';
-      const hasEvaluations = isPleno ? staffEvals.length > 0 : (avgStaff !== null || avgPht !== null || avgDirector !== null);
+      const hasEvaluations = (isPleno || isAngkatan) ? staffEvals.length > 0 : (avgStaff !== null || avgPht !== null || avgDirector !== null);
       if (hasEvaluations) {
         if (finalScore >= 8.5) category = 'Sangat Baik';
         else if (finalScore >= 7.0) category = 'Baik';
@@ -175,16 +205,32 @@ export async function GET(request: Request) {
         else category = 'Sangat Kurang';
       }
 
+      const angk = isAngkatan ? getAngkatanInfo(staff) : null;
+      const avgSikap = staffEvals.length > 0 ? Math.round((staffEvals.reduce((s, e) => s + e.scoreSikap, 0) / staffEvals.length) * 100) / 100 : null;
+      const avgKomunikasi = staffEvals.length > 0 ? Math.round((staffEvals.reduce((s, e) => s + e.scoreKomunikasi, 0) / staffEvals.length) * 100) / 100 : null;
+      const avgImprovement = staffEvals.length > 0 ? Math.round((staffEvals.reduce((s, e) => s + e.scoreImprovement, 0) / staffEvals.length) * 100) / 100 : null;
+      const avgProfesionalisme = staffEvals.length > 0 ? Math.round((staffEvals.reduce((s, e) => s + e.scoreProfesionalisme, 0) / staffEvals.length) * 100) / 100 : null;
+      const avgLeadership = staffEvals.length > 0 ? Math.round((staffEvals.reduce((s, e) => s + e.scoreLeadership, 0) / staffEvals.length) * 100) / 100 : null;
+
       return {
         name: staff.name,
         department: staff.department,
-        jabatan: staff.jabatan,
+        division: angk?.division || staff.department,
+        nim: angk?.nim || '',
+        jabatan: angk
+          ? (angk.isKetuaPelaksana ? 'Ketua Pelaksana' : (angk.isKoor ? 'Koordinator Divisi' : 'Anggota Divisi'))
+          : staff.jabatan,
         countStaff: staffGroup.length,
         avgStaff: avgStaff !== null ? Math.round(avgStaff * 100) / 100 : null,
         countPht: phtGroup.length,
         avgPht: avgPht !== null ? Math.round(avgPht * 100) / 100 : null,
         countDirector: directorGroup.length,
         avgDirector: avgDirector !== null ? Math.round(avgDirector * 100) / 100 : null,
+        avgSikap,
+        avgKomunikasi,
+        avgImprovement,
+        avgProfesionalisme,
+        avgLeadership,
         totalEvaluations: staffEvals.length,
         finalScore: Math.round(finalScore * 100) / 100,
         category,
@@ -206,6 +252,25 @@ export async function GET(request: Request) {
     rankings.sort((a, b) => b.finalScore - a.finalScore || a.name.localeCompare(b.name));
 
     const rankingRows = rankings.map((r, index) => {
+      if (isAngkatan) {
+        return {
+          'Rank': r.totalEvaluations > 0 ? index + 1 : '-',
+          'Nama Peserta': r.name,
+          'NIM': r.nim,
+          'Divisi Angkatan': r.division,
+          'Departemen Asal': r.department,
+          'Peran': r.jabatan,
+          'Sikap & Etika': r.avgSikap !== null ? r.avgSikap : '-',
+          'Kerjasama & Komunikasi': r.avgKomunikasi !== null ? r.avgKomunikasi : '-',
+          'Self Improvement': r.avgImprovement !== null ? r.avgImprovement : '-',
+          'Profesionalisme': r.avgProfesionalisme !== null ? r.avgProfesionalisme : '-',
+          'Leadership': r.avgLeadership !== null ? r.avgLeadership : '-',
+          'Total Penilai': r.totalEvaluations,
+          'Nilai Akhir (Rata-rata)': r.totalEvaluations > 0 ? r.finalScore : '-',
+          'Kategori Performa': r.category,
+        };
+      }
+
       const baseRow: any = {
         'Rank': r.totalEvaluations > 0 ? index + 1 : '-',
         'Nama Staf': r.name,
@@ -241,14 +306,34 @@ export async function GET(request: Request) {
     const wsRank = XLSX.utils.json_to_sheet(rankingRows);
     XLSX.utils.book_append_sheet(wb, wsRank, 'Ranking Keseluruhan');
 
-    // 3. Add per-department ranking sheets
-    const departments = Array.from(new Set(rankings.map((r) => r.department))).sort();
+    // 3. Add per-department / per-division ranking sheets
+    const departments = Array.from(
+      new Set(rankings.map((r) => (isAngkatan ? r.division : r.department)))
+    ).sort();
     for (const dept of departments) {
       const deptRankings = rankings
-        .filter((r) => r.department === dept)
+        .filter((r) => (isAngkatan ? r.division : r.department) === dept)
         .sort((a, b) => b.finalScore - a.finalScore || a.name.localeCompare(b.name));
 
       const deptRows = deptRankings.map((r, index) => {
+        if (isAngkatan) {
+          return {
+            'Rank': r.totalEvaluations > 0 ? index + 1 : '-',
+            'Nama Peserta': r.name,
+            'NIM': r.nim,
+            'Departemen Asal': r.department,
+            'Peran': r.jabatan,
+            'Sikap & Etika': r.avgSikap !== null ? r.avgSikap : '-',
+            'Kerjasama & Komunikasi': r.avgKomunikasi !== null ? r.avgKomunikasi : '-',
+            'Self Improvement': r.avgImprovement !== null ? r.avgImprovement : '-',
+            'Profesionalisme': r.avgProfesionalisme !== null ? r.avgProfesionalisme : '-',
+            'Leadership': r.avgLeadership !== null ? r.avgLeadership : '-',
+            'Total Penilai': r.totalEvaluations,
+            'Nilai Akhir (Rata-rata)': r.totalEvaluations > 0 ? r.finalScore : '-',
+            'Kategori Performa': r.category,
+          };
+        }
+
         const baseRow: any = {
           'Rank': r.totalEvaluations > 0 ? index + 1 : '-',
           'Nama Staf': r.name,
