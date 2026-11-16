@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getStaffList, getPeriods, getEvaluations, getScorePredicate } from '@/lib/db';
 import { isValidPasscode } from '@/lib/auth';
+import { ANGKATAN_DIVISIONS, canEvaluateInAngkatan, getAngkatanInfo } from '@/lib/angkatan-plotting';
 
 function checkAuth(request: Request): boolean {
   const authHeader = request.headers.get('Authorization');
@@ -159,9 +160,56 @@ export async function GET(request: Request) {
       };
     });
 
+    // 6. Calculate Magang Angkatan progress per Angkatan division
+    const angkatanEvalsAll = allEvaluations.filter((e) => angkatanPeriodIds.has(e.periodId));
+    const angkatanDivisionProgress = ANGKATAN_DIVISIONS.map((division) => {
+      const divInterns = interns
+        .filter((i) => getAngkatanInfo(i)?.division === division)
+        .sort((a, b) => {
+          const aKoor = getAngkatanInfo(a)?.isKoor ? 1 : 0;
+          const bKoor = getAngkatanInfo(b)?.isKoor ? 1 : 0;
+          if (aKoor !== bKoor) return bKoor - aKoor;
+          return a.name.localeCompare(b.name);
+        });
+
+      const members = divInterns.map((intern) => {
+        const info = getAngkatanInfo(intern);
+        const total = interns.filter((t) => canEvaluateInAngkatan(intern, t)).length;
+        const doneTargets = new Set(
+          angkatanEvalsAll.filter((e) => e.evaluatorId === intern.id).map((e) => e.targetId)
+        );
+        const done = doneTargets.size;
+        return {
+          id: intern.id,
+          name: intern.name,
+          nim: info?.nim || intern.id.replace('intern_', ''),
+          isKoor: Boolean(info?.isKoor),
+          isKetuaPelaksana: Boolean(info?.isKetuaPelaksana),
+          done,
+          total,
+          isFinished: done >= total && total > 0,
+        };
+      });
+
+      return {
+        division,
+        totalMembers: members.length,
+        finishedMembers: members.filter((m) => m.isFinished).length,
+        members,
+      };
+    });
+
+    const angkatanSummary = {
+      totalInterns: interns.length,
+      finishedInterns: angkatanDivisionProgress.reduce((sum, d) => sum + d.finishedMembers, 0),
+      totalEvaluations: angkatanEvalsAll.length,
+    };
+
     return NextResponse.json({
       departments: DEPARTMENTS,
       departmentProgress,
+      angkatanDivisionProgress,
+      angkatanSummary,
       activePeriod,
       fgdPeriods,
       bidangPeriods,

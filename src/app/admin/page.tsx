@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Lock, LayoutDashboard, Calendar, FileSpreadsheet, LogOut, 
   Search, ShieldCheck, RefreshCw, Plus, Award, ArrowLeftRight, Check, ListFilter, Users, Trash2,
-  ClipboardList, AlertCircle, CheckCircle2, Clock, Filter, Eye, EyeOff
+  ClipboardList, AlertCircle, CheckCircle2, Clock, Filter, Eye, EyeOff, ChevronDown, ChevronUp
 } from 'lucide-react';
 
 interface Period {
@@ -107,6 +107,7 @@ export default function AdminPortal() {
   const [magistaSearch, setMagistaSearch] = useState('');
   const [showScriptModal, setShowScriptModal] = useState(false);
   const [copiedScript, setCopiedScript] = useState(false);
+  const [showAngkatanProgress, setShowAngkatanProgress] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -1291,6 +1292,88 @@ export default function AdminPortal() {
                     ) : null}
                   </div>
 
+                  {/* Collapsible Magang Angkatan Progress per Division */}
+                  {magistaData?.angkatanDivisionProgress && (
+                    <div className="bg-[#FAF5EC] border-2 border-[#292524] rounded-2xl p-4 shadow-[2px_2px_0px_#292524] space-y-3">
+                      <button
+                        type="button"
+                        onClick={() => setShowAngkatanProgress(!showAngkatanProgress)}
+                        className="w-full flex flex-wrap items-center justify-between gap-2 text-left"
+                      >
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-extrabold text-[#1C1917] flex items-center gap-1.5">
+                            <span>🧑‍🤝‍🧑</span> Status Penilaian Magang Angkatan per Divisi
+                          </span>
+                          {magistaData?.angkatanSummary && (
+                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                              magistaData.angkatanSummary.finishedInterns === magistaData.angkatanSummary.totalInterns
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                : 'bg-[#FEF3C7] text-[#92400E] border-[#F59E0B]'
+                            }`}>
+                              {magistaData.angkatanSummary.finishedInterns} / {magistaData.angkatanSummary.totalInterns} Peserta Selesai
+                            </span>
+                          )}
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#EA580C] bg-white px-2.5 py-1 rounded-lg border border-[#292524]">
+                          {showAngkatanProgress ? (
+                            <>
+                              Tutup Detail <ChevronUp className="w-3.5 h-3.5" />
+                            </>
+                          ) : (
+                            <>
+                              Lihat 10 Divisi <ChevronDown className="w-3.5 h-3.5" />
+                            </>
+                          )}
+                        </span>
+                      </button>
+
+                      {showAngkatanProgress && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2 border-t border-stone-300/70">
+                          {magistaData.angkatanDivisionProgress.map((divGroup: any) => (
+                            <div
+                              key={divGroup.division}
+                              className="bg-white border-2 border-[#292524] rounded-xl p-3.5 shadow-[2px_2px_0px_#292524] flex flex-col justify-between"
+                            >
+                              <div className="flex items-center justify-between mb-2">
+                                <span className="font-bold text-xs text-[#1C1917]">{divGroup.division}</span>
+                                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
+                                  divGroup.finishedMembers === divGroup.totalMembers && divGroup.totalMembers > 0
+                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                    : 'bg-[#FEF3C7] text-[#92400E] border-[#F59E0B]'
+                                }`}>
+                                  {divGroup.finishedMembers}/{divGroup.totalMembers} Selesai
+                                </span>
+                              </div>
+                              <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
+                                {divGroup.members.map((m: any) => (
+                                  <div key={m.id} className="flex items-center justify-between text-[11px] py-1 border-t border-stone-100 gap-2">
+                                    <span className="truncate text-stone-700 flex items-center gap-1" title={`${m.name} (${m.nim})`}>
+                                      <span className="truncate">{m.name}</span>
+                                      {m.isKoor && (
+                                        <span className="shrink-0 text-[9px] px-1 py-0.2 rounded bg-amber-100 text-amber-800 font-bold">
+                                          Koor
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                      m.isFinished
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : m.done > 0
+                                        ? 'bg-amber-100 text-amber-800'
+                                        : 'bg-stone-100 text-stone-500'
+                                    }`}>
+                                      {m.done}/{m.total}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Master Table of 103 Interns */}
                   <div className="space-y-3 pt-2">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1471,7 +1554,7 @@ export default function AdminPortal() {
                   <option value="pleno">Pleno 1 (7 Pertanyaan Keaktifan Pleno)</option>
                   <option value="magista_fgd">🌻 MAGISTA: FGD (Kriteria: Sikap, Komunikasi, Self Improvement, Kesesuaian Jawaban, Leadership)</option>
                   <option value="magista_bidang">🌻 MAGISTA: Magang Bidang (Kriteria: Sikap, Kerja Sama, Self Improvement, Profesionalisme, Leadership)</option>
-                  <option value="magista_angkatan">🌻 MAGISTA: Magang Angkatan (Penampilan)</option>
+                  <option value="magista_angkatan">🌻 MAGISTA: Magang Angkatan (Peer Divisi &amp; Ketua Pelaksana)</option>
                 </select>
               </div>
 

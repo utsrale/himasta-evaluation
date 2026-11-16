@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getStaffList, getEvaluations, getPeriods, deleteEvaluationById, deleteEvaluationsByEvaluator } from '@/lib/db';
 import { isValidPasscode } from '@/lib/auth';
+import { canEvaluateInAngkatan, getAngkatanInfo } from '@/lib/angkatan-plotting';
 
 function checkAuth(request: Request): boolean {
   const authHeader = request.headers.get('Authorization');
@@ -31,6 +32,8 @@ export async function GET(request: Request) {
     const periods = await getPeriods();
     const period = periods.find((p) => p.id === periodId);
     const isPleno = period?.type === 'pleno';
+    const isAngkatan = period?.type === 'magista_angkatan';
+    const isMagistaDept = period?.type === 'magista_fgd' || period?.type === 'magista_bidang';
     
     // 1. Prepare raw evaluations data (Data Rapi) with name lookups
     const rawData = evaluations
@@ -60,10 +63,14 @@ export async function GET(request: Request) {
         evaluatorId: e.evaluatorId,
         targetId: e.targetId,
         evaluatorName: evaluator ? evaluator.name : 'Unknown',
-        evaluatorDept: evaluator ? evaluator.department : 'Unknown',
+        evaluatorDept: evaluator
+          ? (isAngkatan ? getAngkatanInfo(evaluator)?.division || evaluator.department : evaluator.department)
+          : 'Unknown',
         evaluatorRole: evaluator ? evaluator.role : 'Unknown',
         targetName: target ? target.name : 'Unknown',
-        targetDept: target ? target.department : 'Unknown',
+        targetDept: target
+          ? (isAngkatan ? getAngkatanInfo(target)?.division || target.department : target.department)
+          : 'Unknown',
         scoreSikap: e.scoreSikap,
         scoreKomunikasi: e.scoreKomunikasi,
         scoreImprovement: e.scoreImprovement,
@@ -207,13 +214,27 @@ export async function GET(request: Request) {
     // 3. Calculate evaluator progress (who has/hasn't completed evaluations)
     const evaluatorProgress = staffList
       .filter((evaluator) => {
-        // Exclude director/vice director from evaluator progress if pleno
+        if (isAngkatan) return evaluator.role === 'intern';
+        if (isMagistaDept) return evaluator.role === 'pht';
+        // Routine & Pleno: exclude interns
+        if (evaluator.role === 'intern') return false;
         if (isPleno && evaluator.role === 'director_vice') return false;
         return true;
       })
       .map((evaluator) => {
         let totalTargets = 0;
-        if (isPleno) {
+        let displayDept = evaluator.department;
+
+        if (isAngkatan) {
+          displayDept = getAngkatanInfo(evaluator)?.division || evaluator.department;
+          totalTargets = staffList.filter(
+            (s) => s.role === 'intern' && canEvaluateInAngkatan(evaluator, s)
+          ).length;
+        } else if (isMagistaDept) {
+          totalTargets = staffList.filter(
+            (s) => s.role === 'intern' && s.department === evaluator.department
+          ).length;
+        } else if (isPleno) {
           if (evaluator.role === 'pht') {
             totalTargets = staffList.filter(
               (s) => s.department === evaluator.department &&
@@ -244,7 +265,7 @@ export async function GET(request: Request) {
         return {
           id: evaluator.id,
           name: evaluator.name,
-          department: evaluator.department,
+          department: displayDept,
           role: evaluator.role,
           jabatan: evaluator.jabatan,
           totalTargets,

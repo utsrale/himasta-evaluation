@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getStaffList, getActivePeriods, getEvaluations, Staff, Period, Evaluation } from '@/lib/db';
+import { canEvaluateInAngkatan, getAngkatanInfo } from '@/lib/angkatan-plotting';
 
 function isEvaluatorEligible(evaluator: Staff, period: Period): boolean {
+  if (period.type === 'magista_angkatan') {
+    return evaluator.role === 'intern';
+  }
   if (evaluator.role === 'intern') return false;
   if (period.type.startsWith('magista_')) {
     return evaluator.role === 'pht';
@@ -15,6 +19,19 @@ function isEvaluatorEligible(evaluator: Staff, period: Period): boolean {
   return false;
 }
 
+function toSafeStaff(s: Staff) {
+  const { email: _, ...rest } = s;
+  const angkatan = getAngkatanInfo(s);
+  return angkatan
+    ? {
+        ...rest,
+        angkatanDivision: angkatan.division,
+        isKoor: angkatan.isKoor,
+        isKetuaPelaksana: angkatan.isKetuaPelaksana,
+      }
+    : rest;
+}
+
 function getTargetsForPeriod(
   evaluator: Staff,
   period: Period,
@@ -26,12 +43,24 @@ function getTargetsForPeriod(
   const doneTargetIds = new Set(doneEvaluations.map((e) => e.targetId));
 
   const isPleno = period.type === 'pleno';
+  const isAngkatan = period.type === 'magista_angkatan';
   const isMagista = period.type.startsWith('magista_');
 
   let availableStaff: Staff[] = [];
   let totalTargets = 0;
 
-  if (isMagista) {
+  if (isAngkatan) {
+    const allAngkatanTargets = staffList
+      .filter((s) => s.role === 'intern' && canEvaluateInAngkatan(evaluator, s))
+      .sort((a, b) => {
+        const aKetua = getAngkatanInfo(a)?.isKetuaPelaksana ? 1 : 0;
+        const bKetua = getAngkatanInfo(b)?.isKetuaPelaksana ? 1 : 0;
+        if (aKetua !== bKetua) return bKetua - aKetua; // Ketua Pelaksana always first
+        return a.name.localeCompare(b.name);
+      });
+    availableStaff = allAngkatanTargets.filter((s) => !doneTargetIds.has(s.id));
+    totalTargets = allAngkatanTargets.length;
+  } else if (isMagista) {
     const deptInterns = staffList.filter(
       (s) => s.role === 'intern' && s.department === evaluator.department
     );
@@ -109,7 +138,7 @@ export async function GET(request: Request) {
 
     // If initial query without evaluator credentials
     if (!email && !evaluatorId) {
-      const publicStaffList = staffList.map(({ email: _, ...rest }) => rest);
+      const publicStaffList = staffList.map(toSafeStaff);
       return NextResponse.json({
         staff: publicStaffList,
         activePeriod: activePeriods[0] || null,
@@ -133,21 +162,15 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Data penilai tidak ditemukan dengan email tersebut.' }, { status: 404 });
     }
 
-    if (evaluator.role === 'intern') {
-      return NextResponse.json(
-        { error: 'Peserta magang (intern) tidak memiliki akses untuk memberikan penilaian evaluasi.' },
-        { status: 403 }
-      );
-    }
-
     // Filter active periods eligible for this evaluator
     const eligiblePeriods = activePeriods.filter((p) => isEvaluatorEligible(evaluator!, p));
 
     if (eligiblePeriods.length === 0) {
-      return NextResponse.json(
-        { error: `Tidak ada periode penilaian aktif yang relevan untuk peran Anda (${evaluator.role}).` },
-        { status: 403 }
-      );
+      const errMessage =
+        evaluator.role === 'intern'
+          ? 'Saat ini belum ada periode Penilaian Magang Angkatan yang aktif.'
+          : `Tidak ada periode penilaian aktif yang relevan untuk peran Anda (${evaluator.role}).`;
+      return NextResponse.json({ error: errMessage }, { status: 403 });
     }
 
     // Load evaluations to calculate real progress per eligible period
@@ -181,10 +204,8 @@ export async function GET(request: Request) {
     } else if (eligiblePeriods.length === 1) {
       targetPeriod = eligiblePeriods[0];
     } else {
-      // Multiple eligible active periods and user hasn't selected one yet
-      const { email: _, ...safeEvaluator } = evaluator;
       return NextResponse.json({
-        evaluator: safeEvaluator,
+        evaluator: toSafeStaff(evaluator),
         needsPeriodSelection: true,
         eligiblePeriods: eligiblePeriodsSummary,
       });
@@ -198,12 +219,9 @@ export async function GET(request: Request) {
       allEvaluations
     );
 
-    const safeAvailableStaff = availableStaff.map(({ email: _, ...rest }) => rest);
-    const { email: _, ...safeEvaluator } = evaluator;
-
     return NextResponse.json({
-      staff: safeAvailableStaff,
-      evaluator: safeEvaluator,
+      staff: availableStaff.map(toSafeStaff),
+      evaluator: toSafeStaff(evaluator),
       activePeriod: targetPeriod,
       eligiblePeriods: eligiblePeriodsSummary,
       progress: {

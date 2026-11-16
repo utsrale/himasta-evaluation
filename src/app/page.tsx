@@ -9,6 +9,9 @@ interface Staff {
   jabatan: string;
   department: string;
   role: string;
+  angkatanDivision?: string;
+  isKoor?: boolean;
+  isKetuaPelaksana?: boolean;
 }
 
 interface Period {
@@ -205,7 +208,7 @@ export default function EvaluationForm() {
 
   // Skip target (e.g. absent during FGD) without submitting score
   const handleSkipTarget = () => {
-    if (!target || availableTargets.length === 0) return;
+    if (!target || availableTargets.length === 0 || isAngkatan) return;
 
     // Record this target as skipped
     const updatedSkipped = Array.from(new Set([...skippedTargetIds, target.id]));
@@ -222,7 +225,7 @@ export default function EvaluationForm() {
     const isAtLastTarget = currentIndex === availableTargets.length - 1;
 
     // If reaching the last target or only 1 remaining target, open summary modal
-    if (isMagista && (isAtLastTarget || availableTargets.length <= 1)) {
+    if (isMagista && !isAngkatan && (isAtLastTarget || availableTargets.length <= 1)) {
       setShowEndSummaryModal(true);
     } else {
       const nextIndex = (currentIndex + 1) % availableTargets.length;
@@ -341,7 +344,7 @@ export default function EvaluationForm() {
         } else {
           // If all remaining targets are already in skippedTargetIds, show End Summary Modal
           const allRemainingAreSkipped = remainingTargets.every((t) => updatedSkipped.includes(t.id));
-          if (allRemainingAreSkipped && isMagista) {
+          if (allRemainingAreSkipped && isMagista && !isAngkatan) {
             setTarget(remainingTargets[0]);
             setShowEndSummaryModal(true);
           } else {
@@ -361,17 +364,22 @@ export default function EvaluationForm() {
     }
   };
 
+  const isMagista = Boolean(activePeriod?.type?.startsWith('magista_'));
+  const isAngkatan = activePeriod?.type === 'magista_angkatan';
+  const isFgd = activePeriod?.type === 'magista_fgd';
+
   // Filter lists based on search queries
   const filteredTargets = availableTargets.filter((s) =>
     s.name.toLowerCase().includes(targetSearch.toLowerCase()) ||
     s.department.toLowerCase().includes(targetSearch.toLowerCase()) ||
+    (s.angkatanDivision || '').toLowerCase().includes(targetSearch.toLowerCase()) ||
     s.jabatan.toLowerCase().includes(targetSearch.toLowerCase())
   );
 
-  // Group targets by department for Directors
-  const departments = Array.from(new Set(filteredTargets.map((s) => s.department)));
-
-  const isMagista = Boolean(activePeriod?.type?.startsWith('magista_'));
+  // Group targets by department for Directors or by angkatan division for Ketua Pelaksana
+  const departments = Array.from(
+    new Set(filteredTargets.map((s) => (isAngkatan ? s.angkatanDivision || s.department : s.department)))
+  );
 
   const getScoreDescription = (val: number) => {
     if (isMagista) {
@@ -609,7 +617,13 @@ export default function EvaluationForm() {
                                 ? 'bg-purple-100 text-purple-700 border border-purple-200'
                                 : 'bg-[#d4af37]/15 text-[#b38f24] border border-[#d4af37]/30'
                             }`}>
-                              {isPeriodMagista ? '🌻 MAGISTA Intern' : isPeriodPleno ? '🏛️ Pleno Organisasi' : '📋 Evaluasi Rutin Staf'}
+                              {item.period.type === 'magista_angkatan'
+                                ? '🌻 MAGISTA Angkatan'
+                                : isPeriodMagista
+                                ? '🌻 MAGISTA Intern'
+                                : isPeriodPleno
+                                ? '🏛️ Pleno Organisasi'
+                                : '📋 Evaluasi Rutin Staf'}
                             </span>
                             {item.isFinished ? (
                               <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md flex items-center gap-1 border border-emerald-300">
@@ -631,7 +645,11 @@ export default function EvaluationForm() {
                               {item.period.name}
                             </h3>
                             <p className="text-xs text-[#6e6358] mt-0.5">
-                              {isPeriodMagista
+                              {item.period.type === 'magista_angkatan'
+                                ? evaluator.isKetuaPelaksana
+                                  ? 'Penilaian seluruh peserta magang angkatan (lintas semua divisi)'
+                                  : `Penilaian Ketua Pelaksana & rekan divisi ${evaluator.angkatanDivision || evaluator.department}`
+                                : isPeriodMagista
                                 ? `Penilaian peserta magang departemen ${evaluator.department}`
                                 : isPeriodPleno
                                 ? `Penilaian kinerja rapat pleno departemen ${evaluator.department}`
@@ -693,7 +711,11 @@ export default function EvaluationForm() {
                 <div>
                   <h2 className="text-xl md:text-2xl font-bold tracking-tight text-[#2a241e]">Siapa yang ingin dinilai?</h2>
                   <p className="text-sm text-[#6e6358] mt-1">
-                    {evaluator.role === 'director_vice'
+                    {isAngkatan
+                      ? evaluator.isKetuaPelaksana
+                        ? 'Sebagai Ketua Pelaksana, Anda menilai seluruh peserta Magang Angkatan (lintas semua divisi).'
+                        : `Anda menilai Ketua Pelaksana serta rekan divisi ${evaluator.angkatanDivision || evaluator.department}.`
+                      : evaluator.role === 'director_vice'
                       ? 'Sebagai Director/Vice Director, Anda dapat menilai semua departemen.'
                       : `Hanya staf di departemen Anda (${evaluator.department}) yang dapat dinilai.`
                     }
@@ -739,8 +761,8 @@ export default function EvaluationForm() {
                 </div>
               )}
 
-              {/* MAGISTA Shortcut to finish when all present are rated */}
-              {isMagista && progress && progress.done > 0 && availableTargets.length > 0 && (
+              {/* MAGISTA Shortcut to finish when all present are rated (FGD/Bidang only, not Angkatan) */}
+              {isMagista && !isAngkatan && progress && progress.done > 0 && availableTargets.length > 0 && (
                 <div className="bg-[#FFF8E7] border-2 border-[#292524] rounded-2xl p-4 shadow-[2px_2px_0px_#292524] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <div>
                     <p className="font-extrabold text-xs text-[#1C1917] flex items-center gap-1.5">
@@ -764,7 +786,7 @@ export default function EvaluationForm() {
                 <Search className="absolute left-3.5 top-3.5 w-4 h-4 text-[#6e6358]/40" />
                 <input
                   type="text"
-                  placeholder="Cari staf yang ingin dinilai..."
+                  placeholder={isAngkatan ? "Cari nama atau divisi peserta..." : "Cari staf yang ingin dinilai..."}
                   className="w-full pl-10 pr-4 py-3 bg-[#faf8f5] border border-[#e5dfd3] rounded-xl focus:border-[#d4af37] focus:outline-none transition text-sm text-[#2a241e] placeholder-[#a09689]/50"
                   value={targetSearch}
                   onChange={(e) => setTargetSearch(e.target.value)}
@@ -778,10 +800,12 @@ export default function EvaluationForm() {
               ) : (
                 <div className="max-h-80 overflow-y-auto border border-[#e5dfd3] rounded-xl bg-[#faf8f5]/50 p-2 space-y-4">
                   {filteredTargets.length > 0 ? (
-                    evaluator.role === 'director_vice' ? (
-                      // Show grouped by department for Directors
+                    evaluator.role === 'director_vice' || (isAngkatan && evaluator.isKetuaPelaksana) ? (
+                      // Show grouped by department (Directors) or angkatanDivision (Ketua Pelaksana)
                       departments.map((dept) => {
-                        const deptStaff = filteredTargets.filter((s) => s.department === dept);
+                        const deptStaff = filteredTargets.filter(
+                          (s) => (isAngkatan ? s.angkatanDivision || s.department : s.department) === dept
+                        );
                         if (deptStaff.length === 0) return null;
                         return (
                           <div key={dept} className="space-y-1.5">
@@ -796,7 +820,14 @@ export default function EvaluationForm() {
                                   className="w-full text-left px-3 py-2.5 hover:bg-black/5 rounded-lg flex items-center justify-between group transition"
                                 >
                                   <div>
-                                    <p className="font-semibold text-sm group-hover:text-[#b38f24] transition text-[#2a241e]">{s.name}</p>
+                                    <p className="font-semibold text-sm group-hover:text-[#b38f24] transition text-[#2a241e] flex items-center gap-1.5 flex-wrap">
+                                      <span>{s.name}</span>
+                                      {isAngkatan && s.isKoor && (
+                                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B] font-bold">
+                                          Koor
+                                        </span>
+                                      )}
+                                    </p>
                                     <p className="text-xs text-[#6e6358]/70">{s.jabatan}</p>
                                   </div>
                                   <ChevronRight className="w-4 h-4 text-[#6e6358]/40 group-hover:text-[#2a241e] group-hover:translate-x-0.5 transition" />
@@ -807,7 +838,7 @@ export default function EvaluationForm() {
                         );
                       })
                     ) : (
-                      // Just list staff for normal department evaluator
+                      // Just list staff for normal department / division evaluator
                       <div className="divide-y divide-[#e5dfd3]">
                         {filteredTargets.map((s) => (
                           <button
@@ -819,13 +850,25 @@ export default function EvaluationForm() {
                               <p className="font-semibold text-sm group-hover:text-[#b38f24] transition text-[#2a241e] flex items-center gap-1.5 flex-wrap">
                                 <span>{s.name}</span>
                                 {s.id === evaluator.id && <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#d4af37]/10 text-[#b38f24] ml-1 border border-[#d4af37]/20">Saya</span>}
+                                {isAngkatan && s.isKetuaPelaksana && (
+                                  <span className="text-[9px] px-2 py-0.5 rounded-full font-bold bg-[#EA580C] text-white">
+                                    Ketua Pelaksana
+                                  </span>
+                                )}
+                                {isAngkatan && s.isKoor && (
+                                  <span className="text-[9px] px-2 py-0.5 rounded-full font-bold bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B]">
+                                    Koor {s.angkatanDivision}
+                                  </span>
+                                )}
                                 {skippedTargetIds.includes(s.id) && (
                                   <span className="text-[9px] px-2 py-0.5 rounded-full font-bold bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B]">
                                     Dilewati
                                   </span>
                                 )}
                               </p>
-                              <p className="text-xs text-[#6e6358]/70">{s.jabatan}</p>
+                              <p className="text-xs text-[#6e6358]/70">
+                                {isAngkatan ? `${s.angkatanDivision || s.department} • ${s.jabatan}` : s.jabatan}
+                              </p>
                             </div>
                             <ChevronRight className="w-4 h-4 text-[#6e6358]/40 group-hover:text-[#2a241e] group-hover:translate-x-0.5 transition" />
                           </button>
@@ -896,12 +939,24 @@ export default function EvaluationForm() {
                   <span className={`text-[10px] font-bold tracking-wider uppercase block mb-1 ${isMagista ? 'text-[#EA580C]' : 'text-[#6e6358]/70'}`}>
                     {activePeriod?.type === 'magista_fgd'
                       ? '🌻 Penilaian FGD MAGISTA 2026'
+                      : isAngkatan
+                      ? '🌻 Penilaian Magang Angkatan Niskala 2026'
                       : isMagista
                       ? '🌻 Penilaian Magang Departemen MAGISTA 2026'
                       : 'Evaluasi Kinerja Staf'}
                   </span>
-                  <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-[#2a241e]">
-                    {target.name}
+                  <h2 className="text-xl md:text-2xl font-extrabold tracking-tight text-[#2a241e] flex items-center gap-2 flex-wrap">
+                    <span>{target.name}</span>
+                    {isAngkatan && target.isKetuaPelaksana && (
+                      <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[#EA580C] text-white font-bold">
+                        Ketua Pelaksana
+                      </span>
+                    )}
+                    {isAngkatan && target.isKoor && (
+                      <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B] font-bold">
+                        Koordinator
+                      </span>
+                    )}
                   </h2>
                   <div className="text-[11px] text-[#6e6358] mt-1.5 flex flex-wrap items-center gap-2">
                     {isMagista ? (
@@ -910,10 +965,15 @@ export default function EvaluationForm() {
                           {target.jabatan.replace('Peserta Magang', '').replace(/[()]/g, '').trim()}
                         </span>
                         <span className="px-2.5 py-0.5 rounded-full bg-[#F3E8FF] border border-[#7C3AED] font-semibold text-[#7C3AED]">
-                          {target.department}
+                          {isAngkatan ? (target.angkatanDivision || target.department) : target.department}
                         </span>
                         <span>•</span>
-                        <span>Penilai: <strong>{evaluator.name}</strong> (PHT)</span>
+                        <span>
+                          Penilai: <strong>{evaluator.name}</strong>{' '}
+                          {isAngkatan
+                            ? `(${evaluator.angkatanDivision || 'Peserta Magang'})`
+                            : '(PHT)'}
+                        </span>
                       </>
                     ) : (
                       <>
@@ -1029,19 +1089,25 @@ export default function EvaluationForm() {
                   ? [
                       {
                         title: '1. Sikap dan Etika',
-                        desc: 'Norma kesopanan, etika berorganisasi, keaktifan, dan kedisiplinan selama magang departemen.',
+                        desc: isAngkatan
+                          ? 'Norma kesopanan, etika berorganisasi, keaktifan, dan kedisiplinan selama magang angkatan.'
+                          : 'Norma kesopanan, etika berorganisasi, keaktifan, dan kedisiplinan selama magang departemen.',
                         val: scoreSikap,
                         setVal: setScoreSikap,
                       },
                       {
                         title: '2. Kerja Sama dan Komunikasi',
-                        desc: 'Kolaborasi dalam tim/departemen, koordinasi tugas, dan keterbukaan komunikasi antaranggota.',
+                        desc: isAngkatan
+                          ? 'Kolaborasi dalam tim/divisi angkatan, koordinasi tugas, dan keterbukaan komunikasi antaranggota.'
+                          : 'Kolaborasi dalam tim/departemen, koordinasi tugas, dan keterbukaan komunikasi antaranggota.',
                         val: scoreKomunikasi,
                         setVal: setScoreKomunikasi,
                       },
                       {
                         title: '3. Self Improvement',
-                        desc: 'Inisiatif belajar mandiri, refleksi diri, dan adaptasi terhadap arahan kerja PHT.',
+                        desc: isAngkatan
+                          ? 'Inisiatif belajar mandiri, refleksi diri, dan adaptasi terhadap arahan kerja tim & koordinator.'
+                          : 'Inisiatif belajar mandiri, refleksi diri, dan adaptasi terhadap arahan kerja PHT.',
                         val: scoreImprovement,
                         setVal: setScoreImprovement,
                       },
@@ -1233,7 +1299,7 @@ export default function EvaluationForm() {
                       </p>
                     )}
                     <div className="flex flex-col sm:flex-row items-center gap-2.5 mt-2">
-                      {isMagista && availableTargets.length > 1 && (
+                      {isMagista && !isAngkatan && availableTargets.length > 1 && (
                         <button
                           type="button"
                           onClick={handleSkipTarget}
@@ -1248,7 +1314,7 @@ export default function EvaluationForm() {
                         type="submit"
                         disabled={loading || isFormIncomplete}
                         className={isMagista
-                          ? `${availableTargets.length > 1 ? 'w-full sm:w-2/3' : 'w-full'} py-3.5 bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold border-2 border-[#292524] rounded-2xl text-sm transition shadow-[3px_3px_0px_#292524] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none flex items-center justify-center gap-2 order-1 sm:order-2`
+                          ? `${!isAngkatan && availableTargets.length > 1 ? 'w-full sm:w-2/3' : 'w-full'} py-3.5 bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold border-2 border-[#292524] rounded-2xl text-sm transition shadow-[3px_3px_0px_#292524] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none flex items-center justify-center gap-2 order-1 sm:order-2`
                           : "w-full py-3.5 bg-gradient-to-r from-[#d4af37] to-[#b38f24] hover:from-[#e5c255] hover:to-[#c29d2b] disabled:opacity-30 disabled:cursor-not-allowed text-[#1f1b18] font-bold rounded-xl text-sm transition shadow-lg shadow-[#d4af37]/15 flex items-center justify-center gap-2"
                         }
                       >
@@ -1283,10 +1349,28 @@ export default function EvaluationForm() {
 
               <div className="space-y-2">
                 <h2 className="text-2xl font-extrabold tracking-tight text-[#1C1917]">
-                  {isMagista ? 'Penilaian MAGISTA Selesai! 🎉' : 'Evaluasi Selesai! 🎉'}
+                  {isAngkatan
+                    ? 'Penilaian Magang Angkatan Selesai! 🎉'
+                    : isMagista
+                    ? 'Penilaian MAGISTA Selesai! 🎉'
+                    : 'Evaluasi Selesai! 🎉'}
                 </h2>
                 <div className="text-sm text-[#6e6358] max-w-md mx-auto leading-relaxed">
-                  {isMagista ? (
+                  {isAngkatan ? (
+                    <div className="space-y-3">
+                      <p>
+                        Terima kasih <strong>{evaluator.name}</strong>. Anda telah menyelesaikan penilaian Magang Angkatan{' '}
+                        {evaluator.isKetuaPelaksana ? (
+                          <>lintas <strong>seluruh divisi</strong></>
+                        ) : (
+                          <>divisi <strong>{evaluator.angkatanDivision || evaluator.department}</strong> & Ketua Pelaksana</>
+                        )}.
+                      </p>
+                      <p className="text-xs text-emerald-700 font-bold bg-emerald-50 border border-emerald-300 rounded-xl p-2.5">
+                        Seluruh target penilaian Magang Angkatan Anda telah lengkap dinilai 100%!
+                      </p>
+                    </div>
+                  ) : isMagista ? (
                     <div className="space-y-3">
                       <p>
                         Terima kasih <strong>{evaluator.name}</strong>. Anda telah menyelesaikan penilaian peserta magang departemen <strong>{evaluator.department}</strong>.
@@ -1323,7 +1407,7 @@ export default function EvaluationForm() {
               </div>
 
               <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
-                {isMagista && availableTargets.length > 0 && (
+                {isMagista && !isAngkatan && availableTargets.length > 0 && (
                   <button
                     onClick={() => {
                       setTarget(availableTargets[0]);
