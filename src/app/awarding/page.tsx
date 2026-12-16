@@ -249,7 +249,7 @@ export default function AwardingPage() {
 
           <div className="flex items-center gap-2 shrink-0">
             <Link
-              href="/"
+              href="/?mode=eval"
               className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#b5aa99] hover:text-[#f7f3eb] border border-[#d4af37]/20 hover:border-[#d4af37]/45 transition"
             >
               Portal Evaluasi
