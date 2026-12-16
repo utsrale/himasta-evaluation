@@ -4,8 +4,9 @@ import React, { useState, useEffect } from 'react';
 import { 
   Lock, LayoutDashboard, Calendar, FileSpreadsheet, LogOut, 
   Search, ShieldCheck, RefreshCw, Plus, Award, ArrowLeftRight, Check, ListFilter, Users, Trash2,
-  ClipboardList, AlertCircle, CheckCircle2, Clock, Filter, Eye, EyeOff, ChevronDown, ChevronUp
+  ClipboardList, AlertCircle, CheckCircle2, Clock, Filter, Eye, EyeOff, ChevronDown, ChevronUp, Trophy
 } from 'lucide-react';
+import AwardingAdminTab from '@/components/AwardingAdminTab';
 
 interface Period {
   id: string;
@@ -98,7 +99,7 @@ export default function AdminPortal() {
   const [evaluatorProgress, setEvaluatorProgress] = useState<EvaluatorProgress[]>([]);
   
   // UI states
-  const [activeTab, setActiveTab] = useState<'ranking' | 'raw' | 'progress' | 'magista'>('ranking');
+  const [activeTab, setActiveTab] = useState<'ranking' | 'raw' | 'progress' | 'magista' | 'awarding'>('ranking');
   const [searchQuery, setSearchQuery] = useState('');
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState('');
@@ -592,6 +593,13 @@ export default function AdminPortal() {
 
         <div className="flex items-center gap-3">
           <a
+            href="/awarding"
+            className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#181410] text-[#f3d88b] hover:bg-[#2a241e] border border-[#d4af37]/40 transition"
+          >
+            <Trophy className="w-3.5 h-3.5 text-[#d4af37]" />
+            Farewell Awarding
+          </a>
+          <a
             href="/"
             className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-[#b38f24] hover:bg-[#d4af37]/10 hover:text-[#b38f24] border border-[#d4af37]/35 transition"
           >
@@ -787,6 +795,15 @@ export default function AdminPortal() {
                 <span>🌻</span>
                 MAGISTA 2026
               </button>
+              <button
+                onClick={() => setActiveTab('awarding')}
+                className={`px-4 py-2 text-xs font-semibold rounded-lg transition flex items-center gap-2 ${
+                  activeTab === 'awarding' ? 'bg-[#181410] text-[#f3d88b] font-bold shadow-sm border border-[#d4af37]/40' : 'text-[#6e6358] hover:text-[#2a241e]'
+                }`}
+              >
+                <Trophy className="w-3.5 h-3.5 text-[#d4af37]" />
+                Farewell Awarding
+              </button>
             </div>
 
             {/* Search and Refresh */}
@@ -813,8 +830,10 @@ export default function AdminPortal() {
             </div>
           </div>
 
-          {/* LOADING STATE */}
-          {loadingData ? (
+          {/* AWARDING TAB OR PERIOD DATA */}
+          {activeTab === 'awarding' ? (
+            <AwardingAdminTab adminToken={adminToken} />
+          ) : loadingData ? (
             <div className="py-24 text-center space-y-3">
               <div className="w-8 h-8 border-4 border-[#d4af37] border-t-transparent rounded-full animate-spin mx-auto" />
               <p className="text-xs text-[#6e6358]/70">Memuat rekapitulasi data...</p>
